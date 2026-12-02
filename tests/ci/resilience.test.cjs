@@ -38,3 +38,19 @@ test("queued writes cannot cancel one another and PR preview paths share a group
     assert.match(workflow("preview"),/format\('ci-pr-\{0\}', inputs.preview_pr\)/);
     assert.match(workflow("ci"),/cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
 });
+
+test("manual summary recovery uses current PR identity and rejects old or unrelated CI runs",()=>{
+    const {recover}=require("../../.github/components/quality/code-review/recover-summary.cjs");
+    const repository="owner/repo",sha="a".repeat(40),base={ref:"source",repo:{id:1,full_name:repository}};
+    const head={id:1,full_name:repository};
+    const pr={number:42,state:"open",base,head:{repo:head,sha,ref:"feature/test"}};
+    const event={repository:{id:1,full_name:repository,default_branch:"source"}};
+    const env={GITHUB_REPOSITORY:repository,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/source",RECOVERY_PR:"42"};
+    const run={id:99,run_attempt:1,workflow_id:10,event:"pull_request",status:"completed",conclusion:"success",repository:{id:1},head_sha:sha,head_repository:head,head_branch:"feature/test",pull_requests:[{number:42}]};
+    const get=p=>p.includes("/actions/runs/")?run:p.includes("/actions/workflows/")?{id:10,path:".github/workflows/ci.yml"}:p.includes("/pulls?")?[pr]:pr;
+    assert.deepEqual(recover(event,env,get),{pr:"42",sha,status:"pending",run:""});
+    assert.deepEqual(recover(event,{...env,RECOVERY_RUN:"99"},get),{pr:"42",sha,status:"success",run:"99"});
+    run.head_sha="b".repeat(40);assert.throws(()=>recover(event,{...env,RECOVERY_RUN:"99"},get),/current PR head/);
+    run.head_sha=sha;run.workflow_id=11;assert.throws(()=>recover(event,{...env,RECOVERY_RUN:"99"},get),/Unexpected intake/);
+    assert.throws(()=>recover(event,{...env,GITHUB_REF:"refs/heads/feature"},get),/default-branch/);
+});
