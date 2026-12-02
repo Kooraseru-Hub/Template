@@ -54,7 +54,7 @@ async function sync({repository,pr,sha,status,run,reviewResult,previewResult,the
   const prior=previous||legacy;
   const preview=deployed(prior?.body,repository,sha);
   // Never regress a completed summary when intake is delayed, including migration.
-  const preserve=status==="pending"&&(preview||prior?.body.includes("/commit/"+sha+")")&&/\*\*CI:\*\* (Passed|Failed)/.test(prior?.body||"");
+  const preserve=status==="pending"&&(Boolean(preview)||(prior?.body.includes("/commit/"+sha+")")&&/\*\*CI:\*\* (Passed|Failed)/.test(prior?.body||"")));
   const failedJobs=[],jobs=[],artifacts=[];
   if(status!=="pending"&&run){
     const pages=await request("GET",base+"/actions/runs/"+run+"/jobs?per_page=100",undefined,true,readToken);
