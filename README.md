@@ -43,7 +43,7 @@ For real publication, configure a protected `ci-publication` environment restric
 | `.github/workflows/` | Native workflow and job definitions |
 | `dependencies/dependencies.json` and `dependencies/dependencies.lock` | Workspace tools and pinned dependencies |
 | `source/` | Project and host definitions |
-| `rules/` | Project-owned rule linter definitions |
+| `rules/` | Generated view of the pinned [organization rulebook](https://github.com/Kooraseru-Hub/.github/tree/main/rules); configure local severity and settings in `.vscode/config/rules.json` |
 | `config/publishing/releases/settings.json` | Shared release settings |
 | `releases/` | Version records and release notes |
 | `config/branches/` | Generated branch source globs |
