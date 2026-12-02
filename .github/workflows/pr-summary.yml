@@ -2,7 +2,7 @@ name: PR Summary
 run-name: "Initialize PR #${{ github.event.pull_request.number }} summary"
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
 permissions:
   contents: read
   pull-requests: write
@@ -10,8 +10,10 @@ jobs:
   summary:
     if: github.event.pull_request.base.ref == github.event.repository.default_branch
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     concurrency:
       group: ci-pr-${{ github.event.pull_request.number }}
+      queue: max
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

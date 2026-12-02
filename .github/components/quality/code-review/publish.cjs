@@ -5,6 +5,7 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { addedLines } = require("./diff.cjs");
+const { retryRead } = require("../workflows/retry-read.cjs");
 
 const commentsPerReview = 50;
 const reportNames = ["rules-audit-findings", "code-review-findings"];
@@ -38,7 +39,7 @@ function gh(args, input, token) {
 }
 
 function api(endpoint, paginated = false, token) {
-  const data = JSON.parse(gh(["api", endpoint, ...(paginated ? ["--paginate", "--slurp"] : [])],undefined,token));
+  const data = JSON.parse(retryRead(()=>gh(["api", "--method", "GET", endpoint, ...(paginated ? ["--paginate", "--slurp"] : [])],undefined,token)));
   return paginated ? data.flat() : data;
 }
 
@@ -89,7 +90,8 @@ function reconcile(desired, threads, complete, files, appSlug = "") {
 }
 
 function graphql(query, variables) {
-  const result = JSON.parse(gh(["api", "graphql", "--input", "-"], JSON.stringify({ query, variables })));
+  const operation=()=>gh(["api", "graphql", "--input", "-"], JSON.stringify({ query, variables }));
+  const result=JSON.parse(/^query\b/.test(query.trim())?retryRead(operation):operation());
   if (result.errors?.length || !result.data) throw new Error("Review thread GraphQL request failed");
   return result.data;
 }
