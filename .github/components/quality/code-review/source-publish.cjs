@@ -6,7 +6,7 @@ const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 
 const SHA = /^[a-f0-9]{40}$/;
-const severities = new Set(["error", "warning"]);
+const severities = new Set(["error", "warning", "information"]);
 const limit = 50;
 
 function safePath(file) {
@@ -83,7 +83,7 @@ function existingKeys(comments, slug) {
 }
 
 function git(args) {
-  return execFileSync("git", args, { encoding: "utf8", timeout: 60000, maxBuffer: 64 * 1024 * 1024 }).trimEnd();
+  return execFileSync("git", args, { encoding: "utf8", timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
 }
 
 function api(endpoint, paginate = false, body) {
@@ -107,7 +107,7 @@ async function main(env = process.env) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository || "") || !SHA.test(sha || "") ||
       !SHA.test(before || "") || !/^[a-z0-9][a-z0-9-]*$/i.test(slug || ""))
     throw new Error("Invalid accepted-source review context");
-  if (git(["rev-parse", "HEAD"]) !== sha) throw new Error("Accepted-source checkout mismatch");
+  if (git(["rev-parse", "HEAD"]).trim() !== sha) throw new Error("Accepted-source checkout mismatch");
   if (/^0+$/.test(before)) { console.log("Initial branch creation; no previous revision to reconcile."); return; }
   const introduced = new Set(git(["rev-list", before + ".." + sha]).split("\n").filter(Boolean));
   const report = JSON.parse(fs.readFileSync(path.join("build", "source-rule-findings", "diagnostics.json"), "utf8"));

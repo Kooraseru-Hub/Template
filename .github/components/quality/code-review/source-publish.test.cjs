@@ -17,7 +17,7 @@ test("attributes accepted lines to their original commit and source line", () =>
   assert.equal(blame.get(13).sha, previous);
   const finding = {file:"source/Example.luau", line:12, source:"luau/types", severity:"warning", message:"Avoid explicit unknown"};
   const result = plan([finding, finding, {...finding,line:13}, {...finding,fixture:true},
-    {...finding,severity:"information"}],new Set([sha]),()=>blame,()=>new Map([["source/Example.luau",positions(patch)]]));
+    {...finding,severity:"off"}],new Set([sha]),()=>blame,()=>new Map([["source/Example.luau",positions(patch)]]));
   assert.equal(result.desired.size,1);
   assert.equal(result.missed.length,0);
   const [key, comment] = [...result.desired][0];
