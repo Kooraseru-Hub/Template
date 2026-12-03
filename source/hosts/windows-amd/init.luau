@@ -2,10 +2,10 @@
 --!strict
 
 -- The AMD host controls its own toolchain and output.
-local Process = require("@lute/process")
-local Fs = require("@std/fs")
+const Process = require("@lute/process")
+const Fs = require("@std/fs")
 
-local DOCKER_OPTIONS: Process.ProcessRunOptions = { stdio = "inherit" }
+const DOCKER_OPTIONS: Process.ProcessRunOptions = { stdio = "inherit" }
 const IMAGE = "template-windows-amd"
 const COMPILER = "x86_64-w64-mingw32-clang"
 const OUTPUT = "build/artifacts/application/windows-amd.exe"

@@ -1,16 +1,17 @@
 -- .github/components/distribution/releases/build/releaseAssets.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Process = require("@lute/process")
-local Hash = require("@formats/hash")
-local Glob = require("@formats/glob")
+const Fs = require("@std/fs")
+const Process = require("@lute/process")
+const Hash = require("@formats/hash")
+const Glob = require("@formats/glob")
+const Json = require("@formats/json")
 
 local ReleaseAssets = {}
 export type Asset = { name: string, path: string, digest: string }
 
 --- Copy and hash matching build artifacts only when they originate from the release commit.
-function ReleaseAssets.Stage(patterns: unknown, directory: string, commit: string): { Asset }
+function ReleaseAssets.Stage(patterns: Json.Value, directory: string, commit: string): { Asset }
 	local assets: { Asset } = {}
 	if patterns == nil then
 		return assets
@@ -23,6 +24,7 @@ function ReleaseAssets.Stage(patterns: unknown, directory: string, commit: strin
 	end
 	local head = Process.run({ "git",  "rev-parse", "HEAD" })
 
+	-- Require the build checkout to match the commit selected for publication.
 	if not head.ok or head.stdout:gsub("%s+$", "") ~= commit then
 		error(
 			"Release assets must come from the checked-out release source commit; refusing to attach another commit's binaries",
@@ -30,9 +32,11 @@ function ReleaseAssets.Stage(patterns: unknown, directory: string, commit: strin
 		)
 	end
 
+	-- Track source paths and staged names independently to reject collisions.
 	local sources: { [string]: boolean } = {}
 	local names: { [string]: boolean } = {}
 
+	-- Validate each glob and reject source or output-name collisions.
 	for index, pattern in patterns do
 		if
 			type(index) ~= "number"
@@ -89,6 +93,7 @@ function ReleaseAssets.Stage(patterns: unknown, directory: string, commit: strin
 		end
 	end
 
+	-- Sort the validated assets for deterministic publication.
 	table.sort(assets, function(left: Asset, right: Asset): boolean
 		return left.name < right.name
 	end)
