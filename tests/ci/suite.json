@@ -20,6 +20,11 @@
       "runtime": "node",
       "entry": "review-resolve.test.cjs",
       "timeoutSeconds": 120
+    },
+    "resilience": {
+      "runtime": "node",
+      "entry": "resilience.test.cjs",
+      "timeoutSeconds": 120
     }
   }
 }

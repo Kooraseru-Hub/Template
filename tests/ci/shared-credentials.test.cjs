@@ -83,7 +83,7 @@ test("persistent storage is an explicit accepted-branch operation, not a prerequ
  const publish=workflow("publish"),storage=publish.split("\n  storage:\n")[1].split("\n  report:\n")[0];
  assert.match(storage,/inputs\.target == 'storage'/);
  assert.match(storage,/github\.ref_name == github\.event\.repository\.default_branch/);
- assert.match(storage,/needs: required/);
+ assert.match(storage,/needs: authorize/);
  assert.match(storage,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
  assert.match(storage,/name: persistent-storage-receipt/);
  assert.doesNotMatch(storage,/rclone (?:sync|purge|delete)|GITHUB_STEP_SUMMARY/);
@@ -100,7 +100,7 @@ test("external publication has explicit confirmation and protected credential jo
  for(const job of [roblox,devforum]){
   assert.match(job,/inputs\.confirm_external/);
   assert.match(job,/github\.ref_name == github\.event\.repository\.default_branch/);
-  assert.match(job,/needs: \[required, external-rehearsal\]/);
+  assert.match(job,/needs: \[required, authorize, external-rehearsal\]/);
  }
  assert.match(roblox,/environment: roblox-publish/);
  assert.match(devforum,/environment: ci-devforum/);
