@@ -29,7 +29,7 @@ test("manual and automatic preview builds use the same shared documentation rend
 });
 
 test("trusted inline reviews use scoped App authentication and the authenticated bot slug",()=>{
- const source=workflow("review").split("\n  review:\n")[1].split("\n  preview:\n")[0];
+ const source=workflow("review").split("\n  feedback:\n")[1].split("\n  report:\n")[0];
  assert.match(source,/uses: actions\/create-github-app-token@[a-f0-9]{40}/);
  assert.match(source,/actions: read/);
  assert.doesNotMatch(source,/permission-actions: read|permission-contents: read/);
@@ -56,7 +56,9 @@ test("automatic graph has only the isolated PR feedback handoff",()=>{
  assert.match(workflow("retire-preview"),/workflows: \[Close Pull Request\]/);
  assert.match(workflow("retire-preview"),/resolve\.cjs closed/);
  assert.match(workflow("retire-preview"),/REQUEST_SHA: \$\{\{ needs\.resolve\.outputs\.sha \}\}/);
- assert.doesNotMatch(workflow("pr-summary"),/^  pull_request_target:/m);
+ assert.ok(!files.includes("pr-summary.yml"));
+ assert.match(workflow("review"),/^  workflow_dispatch:/m);
+ assert.doesNotMatch(workflow("review"),/^  pull_request_target:/m);
  assert.match(workflow("retire-preview"),/ref: \$\{\{ github\.sha \}\}/);
  assert.doesNotMatch(workflow("retire-preview"),/ref: \$\{\{ github\.event\.pull_request\.head/);
  assert.match(workflow("source"),/^  push:\n    branches: \[source\]/m);
@@ -114,7 +116,7 @@ test("external publication has explicit confirmation and protected credential jo
 
 
 test("trusted summary and preview writers use the same scoped App identity",()=>{
- for(const [name,slug] of [["pr-summary","SUMMARY_APP_SLUG"],["review","SUMMARY_APP_SLUG"],["review","PREVIEW_APP_SLUG"],["preview","PREVIEW_APP_SLUG"],["retire-preview","PREVIEW_APP_SLUG"]]){
+ for(const [name,slug] of [["review","SUMMARY_APP_SLUG"],["review","PREVIEW_APP_SLUG"],["preview","PREVIEW_APP_SLUG"],["retire-preview","PREVIEW_APP_SLUG"]]){
   const source=workflow(name);
   assert.match(source,/uses: actions\/create-github-app-token@[a-f0-9]{40}/);
   assert.match(source,/permission-pull-requests: write/);
