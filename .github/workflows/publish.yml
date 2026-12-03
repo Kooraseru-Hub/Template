@@ -335,7 +335,7 @@ jobs:
   report:
     name: execution report
     if: ${{ always() }}
-    needs: [validate, build, required, authorize, github, storage, external-rehearsal, roblox, devforum]
+    needs: [validate, build, required, authorize, github, storage, external-rehearsal, roblox, devforum, publication-required]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -384,3 +384,6 @@ jobs:
           for job in "${selected[@]}"; do
             jq -e --arg job "$job" '.[$job].result == "success"' <<< "$RESULTS" || { echo "::error::Required publication job $job did not succeed"; exit 1; }
           done
+          if [[ "$TARGET" == releases || "$TARGET" == branches || "$TARGET" == pages ]]; then
+            jq -e '.github.outputs.verified == "true"' <<< "$RESULTS"
+          fi

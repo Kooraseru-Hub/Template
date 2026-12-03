@@ -38,6 +38,10 @@
     "authorize": {
       "label": "Publication authorization",
       "jobName": "authorize publication"
+    },
+    "publication-required": {
+      "label": "Publication Required",
+      "jobName": "Publication Required"
     }
   },
   "repairs": {

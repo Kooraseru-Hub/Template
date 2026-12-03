@@ -8,6 +8,12 @@ function validate(workflows,lock,readAction){
  const errors=[];
  for(const [file,w] of Object.entries(workflows)){
   const jobs=w.jobs||{};
+  function queue(spec){
+   if(!spec||typeof spec!=="object")return;
+   if(spec.queue!==undefined&&!['single','max'].includes(spec.queue))errors.push(file+": invalid concurrency queue");
+   if(spec.queue==='max'&&spec['cancel-in-progress']!==undefined&&spec['cancel-in-progress']!==false)errors.push(file+": max queue cannot cancel writers");
+  }
+  queue(w.concurrency);
   if(!Object.keys(jobs).length)errors.push(file+": no jobs");
   if(!Object.hasOwn(lock.workflows||{},file))errors.push(file+": workflow not enrolled in actions.lock");
   const entries=new Set(lock.workflows?.[file]||[]);
@@ -31,6 +37,7 @@ function validate(workflows,lock,readAction){
   }
   for(const [id,job] of Object.entries(jobs)){
    visit(id);
+   queue(job.concurrency);
    if(job.uses){
     if(job.uses.startsWith("./")){
      const target=job.uses.slice(2);

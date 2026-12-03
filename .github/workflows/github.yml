@@ -1,6 +1,10 @@
 name: GitHub
 on:
   workflow_call:
+    outputs:
+      verified:
+        description: The selected GitHub publication jobs completed
+        value: ${{ jobs.completion.outputs.verified }}
     inputs:
       target:
         type: string
@@ -130,3 +134,28 @@ jobs:
           fi
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
         id: deploy
+  completion:
+    name: verify selected GitHub publication jobs
+    if: ${{ always() }}
+    needs: [releases, branches, pages-artifact, pages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      verified: ${{ steps.verify.outputs.verified }}
+    steps:
+      - id: verify
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          case "$TARGET" in
+            releases) selected=(releases);;
+            branches) selected=(branches);;
+            pages) selected=(pages-artifact pages);;
+            *) exit 1;;
+          esac
+          for job in "${selected[@]}"; do
+            jq -e --arg job "$job" '.[$job].result == "success"' <<< "$RESULTS"
+          done
+          echo "verified=true" >> "$GITHUB_OUTPUT"
