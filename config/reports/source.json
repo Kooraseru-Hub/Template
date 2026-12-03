@@ -1,6 +1,6 @@
 {
   "title": "Action summary",
-  "subtitle": "Source validation",
+  "subtitle": "Accepted source publication",
   "quality": true,
   "jobs": {
     "validate": {
@@ -14,6 +14,10 @@
     "required": {
       "label": "ci required",
       "jobName": "CI Required"
+    },
+    "publish": {
+      "label": "Publish accepted source",
+      "jobName": "Publish accepted source"
     },
     "shared-app": {
       "label": "Shared credentials",

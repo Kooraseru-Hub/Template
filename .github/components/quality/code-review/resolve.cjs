@@ -20,7 +20,7 @@ function resolve(event, mode, get = api, repository = process.env.GITHUB_REPOSIT
     throw new Error("Invalid review resolver context");
   const signal = event.workflow_run;
   const base = "repos/" + repository;
-  const file = mode === "open" ? "ci.yml" : "close.yml";
+  const file = "ci.yml";
   const pending = mode === "open" && ["requested", "in_progress"].includes(event.action);
   if ((!pending && event.action !== "completed") || event.repository?.full_name !== repository ||
       !id(event.repository?.id) || !id(signal?.id) || !id(signal?.run_attempt))
@@ -35,6 +35,11 @@ function resolve(event, mode, get = api, repository = process.env.GITHUB_REPOSIT
       (!pending && (run.status !== "completed" || (mode === "closed" ? run.conclusion !== "success" : !["success", "failure"].includes(run.conclusion)))) ||
       !SHA.test(run.head_sha || "") || !id(run.head_repository?.id))
     throw new Error("Unexpected intake workflow identity");
+
+  // Treat the title only as a routing hint. The PR still has to match the
+  // API's current state, head repository, ref and revision below.
+  const closure = /^PR #([1-9][0-9]*) · closed$/.exec(run.display_title || "");
+  if (Boolean(closure) !== (mode === "closed")) return null;
 
   // Delayed start notifications must not overwrite completed results.
   if (pending && run.status === "completed") return null;
@@ -67,6 +72,7 @@ function resolve(event, mode, get = api, repository = process.env.GITHUB_REPOSIT
 
   const matches = [];
   for (const number of numbers) {
+    if (closure && closure[1] !== String(number)) continue;
     const pr = get(base + "/pulls/" + number);
     if (pr.number !== number || pr.state !== mode ||
         pr.base?.repo?.id !== event.repository.id || pr.base.ref !== defaultBranch ||
