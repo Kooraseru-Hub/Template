@@ -1,7 +1,11 @@
 -- dependencies/packages/core/dataFormats/json.luau
 --!strict
 
-local Json = require("@std/json")
+const Json = require("@std/json")
+
+export type Value = Json.Value
+export type Object = Json.Object
+export type Array = Json.Array
 
 -- The standard JSON library marks objects internally. Keep that detail inside
 -- this module so configuration consumers see ordinary named fields.
@@ -73,11 +77,11 @@ local function decode(input: string): Json.Value
 end
 
 --- Validate an object and copy its string-keyed entries into a plain record.
-local function record(input: unknown): { [string]: unknown }
+local function record(input: Value): Object
 	if type(input) ~= "table" then
 		error("Expected a data object", 0)
 	end
-	local result: { [string]: unknown } = {}
+	local result: Object = {}
 	for key, item in input do
 		if type(key) ~= "string" then
 			error("Expected string object keys", 0)
@@ -88,7 +92,7 @@ local function record(input: unknown): { [string]: unknown }
 end
 
 --- Distinguish the JSON null sentinel from other decoded values.
-local function isNull(input: unknown): boolean
+local function isNull(input: Value): boolean
 	return input == Json.null
 end
 

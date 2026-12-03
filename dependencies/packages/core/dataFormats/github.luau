@@ -17,11 +17,11 @@ function Publication.Encode(value: string): string
 end
 
 --- Normalize a decoded response to its named fields.
-function Publication.Record(value: unknown): { [string]: unknown }
+function Publication.Record(value: Json.Value): Json.Object
 	if type(value) ~= "table" then
 		error("Expected a publication data object", 0)
 	end
-	local result: { [string]: unknown } = {}
+	local result: Json.Object = {}
 	for key, item in value do
 		if type(key) == "string" then
 			result[key] = item
@@ -31,7 +31,7 @@ function Publication.Record(value: unknown): { [string]: unknown }
 end
 
 --- Require a nonempty string from a GitHub response.
-function Publication.Text(value: unknown): string
+function Publication.Text(value: Json.Value): string
 	if type(value) ~= "string" or value == "" then
 		error("Expected a nonempty publication string", 0)
 	end
@@ -73,7 +73,7 @@ function Publication.Request(
 	method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
 	path: string,
 	body: unknown?
-): (number, { [string]: unknown })
+): (number, Json.Object)
 	local result = response(method, path, body)
 	if result.body == "" then
 		return result.status, {}
@@ -93,14 +93,14 @@ function Publication.Request(
 end
 
 --- Read a GitHub list and reject invalid HTTP statuses or response shapes.
-function Publication.List(path: string): { unknown }
+function Publication.List(path: string): Json.Array
 	local result = response("GET", path, nil)
 	Publication.RequireSuccess(result.status, "Read GitHub list", { message = responseMessage(result.body) })
-	local value: unknown = Json.decode(result.body)
+	const value = Json.decode(result.body)
 	if type(value) ~= "table" then
 		error("Expected a GitHub asset list", 0)
 	end
-	local items: { unknown } = {}
+	local items: Json.Array = {}
 	for _, item in value do
 		table.insert(items, item)
 	end
@@ -108,7 +108,7 @@ function Publication.List(path: string): { unknown }
 end
 
 --- Reject non-success HTTP statuses with bounded API context.
-function Publication.RequireSuccess(status: number, operation: string, details: { [string]: unknown }?): ()
+function Publication.RequireSuccess(status: number, operation: string, details: Json.Object?): ()
 	if status < 200 or status >= 300 then
 		local message = if details then details.message else nil
 		local suffix = if type(message) == "string" and message ~= "" then `: {message}` else ""

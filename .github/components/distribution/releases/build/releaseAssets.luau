@@ -4,13 +4,14 @@
 local Fs = require("@std/fs")
 local Process = require("@lute/process")
 local Hash = require("@formats/hash")
-local Glob = require("@formats/glob")
+const Glob = require("@formats/glob")
+const Json = require("@formats/json")
 
 local ReleaseAssets = {}
 export type Asset = { name: string, path: string, digest: string }
 
 --- Copy and hash matching build artifacts only when they originate from the release commit.
-function ReleaseAssets.Stage(patterns: unknown, directory: string, commit: string): { Asset }
+function ReleaseAssets.Stage(patterns: Json.Value, directory: string, commit: string): { Asset }
 	local assets: { Asset } = {}
 	if patterns == nil then
 		return assets

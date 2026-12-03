@@ -2,7 +2,8 @@
 --!strict
 
 local Fs = require("@std/fs")
-local Toml = require("@formats/toml")
+const Toml = require("@formats/toml")
+const Json = require("@formats/json")
 local Process = require("@lute/process")
 local Glob = require("@formats/glob")
 local ConflictPolicy = require("../../releases/build/conflictPolicy")
@@ -23,11 +24,11 @@ export type Entry = {
 export type Records = { entries: { Entry }, onExisting: ConflictPolicy.Policy }
 
 --- Require a configuration table containing named fields.
-local function record(value: unknown, label: string): { [string]: unknown }
+local function record(value: Json.Value, label: string): Json.Object
 	if type(value) ~= "table" then
 		error(`{label}: expected a table`, 0)
 	end
-	local result: { [string]: unknown } = {}
+	local result: Json.Object = {}
 	for key, item in value do
 		if type(key) ~= "string" then
 			error(`{label}: expected named fields`, 0)
@@ -38,7 +39,7 @@ local function record(value: unknown, label: string): { [string]: unknown }
 end
 
 --- Validate optional nonempty metadata without accepting control characters.
-local function optionalText(value: unknown, label: string): string?
+local function optionalText(value: Json.Value, label: string): string?
 	if value == nil then
 		return nil
 	end

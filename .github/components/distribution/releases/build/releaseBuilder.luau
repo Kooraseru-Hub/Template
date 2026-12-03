@@ -13,7 +13,7 @@ local RECORD_ROOT = Process.env.RELEASE_RECORDS or "releases"
 local OUTPUT_ROOT = "build/github/releases"
 
 type ReleaseRecord = {
-	assetPatterns: unknown,
+	assetPatterns: Json.Value,
 	version: string,
 	tag: string,
 	type: string,
@@ -36,7 +36,7 @@ type ReleaseIndexEntry = {
 	notes: string?,
 }
 
-type ReleaseInput = { path: string, directory: string, sequence: number, value: { [string]: unknown } }
+type ReleaseInput = { path: string, directory: string, sequence: number, value: Json.Object }
 
 local ReleaseBuilder = {}
 ReleaseBuilder.__index = ReleaseBuilder
@@ -60,7 +60,7 @@ local function ensureDirectory(path: string): ()
 end
 
 --- Check the release version against its selected versioning format.
-local function validVersion(versionType: string, version: string, options: { [string]: unknown }): boolean
+local function validVersion(versionType: string, version: string, options: Json.Object): boolean
 	if versionType == "marketing" then
 		return version ~= "" and not version:find("[/\\\\:]", 1) and not version:find("..", 1, true)
 	elseif versionType == "sequential" then

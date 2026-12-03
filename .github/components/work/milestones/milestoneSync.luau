@@ -10,7 +10,7 @@ local MilestoneSync = {}
 export type Receipt = { version: string, id: number, state: string }
 
 --- Send an authenticated milestone API request and reject non-success statuses.
-local function request(token: string, method: string, path: string, body: unknown?): (number, unknown)
+local function request(token: string, method: string, path: string, body: { [string]: string }?): (number, Json.Value)
 	local response = Net.request(`https://api.github.com/{path}`, {
 		method = method,
 		headers = {
@@ -32,8 +32,8 @@ local function request(token: string, method: string, path: string, body: unknow
 end
 
 --- Convert a milestone record into its desired GitHub fields.
-local function body(milestone: Catalog.Milestone): { [string]: unknown }
-	local result: { [string]: unknown } = {
+local function body(milestone: Catalog.Milestone): { [string]: string }
+	local result: { [string]: string } = {
 		title = milestone.version,
 		state = if milestone.status == "released" then "closed" else "open",
 	}
@@ -53,7 +53,7 @@ function MilestoneSync.Sync(
 	milestones: { Catalog.Milestone }
 ): ({ Receipt }, boolean)
 	local prefix = `repos/{repository}/milestones`
-	local existing: { { [string]: unknown } } = {}
+	local existing: { Json.Object } = {}
 	local page = 1
 
 	while true do
@@ -70,7 +70,7 @@ function MilestoneSync.Sync(
 		page += 1
 	end
 
-	local byTitle: { [string]: { [string]: unknown } } = {}
+	local byTitle: { [string]: Json.Object } = {}
 
 	for _, entry in existing do
 		local title = Publication.Text(entry.title)
@@ -87,13 +87,14 @@ function MilestoneSync.Sync(
 		local desired = body(milestone)
 		local current = byTitle[milestone.version]
 		local id: number
-		local state = desired.state :: string
+		const state = desired.state
 
 		if current then
-			id = current.number :: number
-			if type(id) ~= "number" then
+			const remoteId = current.number
+			if type(remoteId) ~= "number" then
 				error(`Milestone {milestone.version} has an invalid remote ID`, 0)
 			end
+			id = remoteId
 			local unchanged = current.title == desired.title and current.state == desired.state
 			if desired.description ~= nil and current.description ~= desired.description then
 				unchanged = false
@@ -113,10 +114,11 @@ function MilestoneSync.Sync(
 			end
 			local _, created = request(token, "POST", prefix, desired)
 			local data = Publication.Record(created)
-			id = data.number :: number
-			if type(id) ~= "number" then
+			const createdId = data.number
+			if type(createdId) ~= "number" then
 				error(`Milestones API did not return an ID for {milestone.version}`, 0)
 			end
+			id = createdId
 			changed = true
 			print(`Created milestone {milestone.version} ({state})`)
 		end
