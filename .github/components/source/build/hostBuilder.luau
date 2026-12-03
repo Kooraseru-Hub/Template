@@ -3,7 +3,8 @@
 
 local Fs = require("@std/fs")
 local Glob = require("@formats/glob")
-local Toml = require("@formats/toml")
+const Toml = require("@formats/toml")
+const Json = require("@formats/json")
 local Process = require("@lute/process")
 
 local HostBuilder = {}
@@ -46,9 +47,7 @@ function HostBuilder.Run(_: HostBuilder): ()
 		if not (Fs.exists(entry) and Fs.type(entry) == "file") then
 			error(`{directory}: a host requires a regular init.luau implementation`, 0)
 		end
-		local decodedValue = Toml.decode(Fs.readFileToString(contractPath))
-		if type(decodedValue) ~= "table" then error(`{contractPath}: expected a TOML table`, 0) end
-		local decoded = decodedValue :: { [string]: unknown }
+		const decoded = Json.record(Toml.decode(Fs.readFileToString(contractPath)))
 		if type(decoded) ~= "table" or type(decoded.artifacts) ~= "table" or #decoded.artifacts == 0 then
 			error(`{contractPath}: artifacts must be a nonempty array`, 0)
 		end
@@ -75,7 +74,7 @@ function HostBuilder.Run(_: HostBuilder): ()
 			error(`{entry}: host module must return a table with Build()`, 0)
 		end
 		local outputs: { string } = {}
-		for _, output in decoded.artifacts :: { unknown } do
+		for _, output in decoded.artifacts do
 			if type(output) ~= "string" then error(`{contractPath}: artifacts must be strings`, 0) end
 			table.insert(outputs, output)
 		end

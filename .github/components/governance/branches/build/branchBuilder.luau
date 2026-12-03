@@ -2,7 +2,8 @@
 --!strict
 
 local Fs = require("@std/fs")
-local Toml = require("@formats/toml")
+const Toml = require("@formats/toml")
+const Json = require("@formats/json")
 local Glob = require("@formats/glob")
 const ReadmeTemplate = require("./readmeTemplate")
 
@@ -182,18 +183,15 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 			error(`{path}: branch record filename must end in .toml`, 0)
 		end
 		validateBranch(name, path)
-		local configuration = Toml.decode(Fs.readFileToString(path))
-		if type(configuration) ~= "table" or type(configuration.branch) ~= "table" then
-			error(`{path}: expected a [branch] table`, 0)
-		end
-		local value = configuration.branch
+		const configuration = Json.record(Toml.decode(Fs.readFileToString(path)))
+		const value = Json.record(configuration.branch)
 		if type(value.source) ~= "table" then
 			error(`{path}: branch requires a source glob array`, 0)
 		end
 		local branchRoot = `{OUTPUT_ROOT}/{name}`
 		ensureDirectory(branchRoot)
 		local sources: { string } = {}
-		for _, source in value.source :: { unknown } do
+		for _, source in value.source do
 			if type(source) ~= "string" then error(`{path}: source globs must be strings`, 0) end
 			table.insert(sources, source)
 		end

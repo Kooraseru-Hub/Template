@@ -3,7 +3,8 @@
 
 local Fs = require("@std/fs")
 local Process = require("@lute/process")
-local Toml = require("@formats/toml")
+const Toml = require("@formats/toml")
+const Json = require("@formats/json")
 
 local selector = Process.args[2]
 local selected = if selector == "--" then Process.args[3] else selector
@@ -15,15 +16,17 @@ local contractPath = `source/hosts/{selected}/host.toml`
 if not Fs.exists(contractPath) or Fs.metadata(contractPath).type ~= "file" then
 	error(`unknown host {selected}; no contract at {contractPath}`, 0)
 end
-local decodedContract = Toml.decode(Fs.readFileToString(contractPath))
-if type(decodedContract) ~= "table" then
-	error(`invalid host contract: {contractPath}`, 0)
-end
-local contract = decodedContract :: { [string]: unknown }
+const contract = Json.record(Toml.decode(Fs.readFileToString(contractPath)))
 if type(contract.artifacts) ~= "table" then
 	error(`invalid host contract: {contractPath}`, 0)
 end
-local artifacts = contract.artifacts :: { string }
+const artifacts: { string } = {}
+for _, artifact in contract.artifacts do
+	if type(artifact) ~= "string" then
+		error(`invalid artifact in host contract: {contractPath}`, 0)
+	end
+	table.insert(artifacts, artifact)
+end
 if #artifacts == 0 then
 	error(`host contract has no artifacts: {contractPath}`, 0)
 end

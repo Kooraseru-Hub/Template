@@ -144,10 +144,7 @@ end
 --- Validate and sequence release records before any output is staged.
 local function decodeRecords(): ({ ReleaseRecord }, ConflictPolicy.Policy)
 	local configuration = Json.record(Json.decode(Fs.readFileToString(CONFIG_PATH)))
-	if type(configuration) ~= "table" or type(configuration.release) ~= "table" then
-		error(`{CONFIG_PATH}: expected a [release] table`, 0)
-	end
-	local shared = Json.record(configuration.release)
+	const shared = Json.record(configuration.release)
 	local format = shared.format
 	if type(format) ~= "string" then
 		error(`{CONFIG_PATH}: release.format must be a version format name`, 0)
@@ -257,6 +254,8 @@ local function decodeRecords(): ({ ReleaseRecord }, ConflictPolicy.Policy)
 		local notes = `{entry.directory}/{value.notes}`
 		safeNotesPath(notes)
 		versions[version] = true
+		const configuredAssets = value.assets
+		const assetPatterns = if configuredAssets == nil then shared.assets else configuredAssets
 		table.insert(records, {
 			version = version,
 			tag = tag,
@@ -266,7 +265,7 @@ local function decodeRecords(): ({ ReleaseRecord }, ConflictPolicy.Policy)
 			commit = resolvedCommit,
 			previousTag = previousTag,
 			notes = notes,
-			assetPatterns = if value.assets ~= nil then value.assets else shared.assets,
+			assetPatterns = assetPatterns,
 		})
 	end
 	return records, ConflictPolicy.Parse(shared.on_existing, CONFIG_PATH)
