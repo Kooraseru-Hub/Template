@@ -19,3 +19,7 @@ Read-only validation is latest-wins per PR. Production writes share a repository
 ## Fault tests and rollout
 
 Run the resilience and existing publication journal/summary tests in ordinary CI. Inspect failed checks, recovery path, artifact availability, draft transitions, superseded revisions, and duplicate-operation handling before propagating the contract to downstream repositories. Live fault injection against external services is deliberately excluded; test failures using mocks. Credential compromise handling and changing repository protection settings are outside this change.
+
+## Live diagnostics
+
+PR review reconciles the entire current diagnostic inventory on each completed CI revision. Native inline comments cover added and visible context lines; unchanged files and lines outside the diff are linked in rolling PR comments. Stale or duplicate bot-only review comments are deleted, including previously resolved threads. Human discussions are retained. Missing/incomplete reports cannot clear old findings. Accepted-source commit-comment publication is retired; normal check annotations and artifacts remain. The PR blocking policy is unchanged. Legacy historical commit comments are not mass-deleted by this change.

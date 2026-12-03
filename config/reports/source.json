@@ -18,10 +18,6 @@
     "shared-app": {
       "label": "Shared credentials",
       "jobName": "verify shared credentials"
-    },
-    "source-review": {
-      "label": "Accepted source review",
-      "jobName": "publish accepted source review"
     }
   },
   "repairs": {
@@ -33,9 +29,6 @@
     },
     "Validate": {
       "failure": "Inspect configuration and review failures."
-    },
-    "publish accepted source review": {
-      "failure": "Inspect the accepted-source rule audit and repository App commit-comment permission; rerun the job after correcting the problem."
     }
   }
 }
