@@ -16,7 +16,7 @@ test("draft and ready transitions run validation, while the required gate ignore
     assert.match(ci,/types: \[opened, reopened, synchronize, ready_for_review, converted_to_draft\]/);
     assert.doesNotMatch(ci,/\.draft\b/);
     const gate=ci.split("\n  required:\n")[1].split("\n  report:\n")[0];
-    assert.match(gate,/needs: \[validate, build\]/);assert.match(gate,/jq -e/);
+    assert.match(gate,/needs: \[policy, validate, build\]/);assert.match(gate,/jq -e/);
     assert.doesNotMatch(gate,/execution\.cjs|continue-on-error|dependencyLoader/);
     assert.match(ci,/report:\n[\s\S]*continue-on-error: true/);
 });
