@@ -31,8 +31,8 @@ jobs:
         run: node .github/components/quality/code-review/resolve.cjs open
   review:
     name: publish review
-    needs: resolve
-    if: needs.resolve.outputs.pr != ''
+    needs: [resolve, summary]
+    if: needs.resolve.outputs.pr != '' && needs.summary.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -135,8 +135,49 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
   summary:
     name: update summary
-    needs: [resolve, review, preview]
+    needs: [resolve, preview]
     if: always() && !cancelled() && needs.resolve.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: ci-pr-${{ needs.resolve.outputs.pr }}
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+      - name: create repository-scoped feedback App token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+      - env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SUMMARY_APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_LEGACY_TOKEN: ${{ github.token }}
+          GH_READ_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr }}
+          REQUEST_SHA: ${{ needs.resolve.outputs.sha }}
+          CI_STATUS: ${{ github.event.workflow_run.conclusion }}
+          CI_RUN_ID: ${{ github.event.workflow_run.id }}
+          PREVIEW_RESULT: ${{ needs.preview.result }}
+        run: node .github/components/quality/code-review/summary.cjs
+  summary_failure:
+    name: update summary after review failure
+    needs: [resolve, review, preview, summary]
+    if: always() && !cancelled() && needs.summary.result == 'success' && needs.review.result == 'failure' && needs.resolve.outputs.pr != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -178,7 +219,7 @@ jobs:
   report:
     name: execution report
     if: ${{ always() && !cancelled() }}
-    needs: [resolve, review, preview, summary]
+    needs: [resolve, review, preview, summary, summary_failure]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

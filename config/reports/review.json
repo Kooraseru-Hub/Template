@@ -18,6 +18,10 @@
     "summary": {
       "label": "Update summary",
       "jobName": "update summary"
+    },
+    "summary_failure": {
+      "label": "Update summary after review failure",
+      "jobName": "update summary after review failure"
     }
   },
   "repairs": {
@@ -36,6 +40,9 @@
       "failure": "Inspect the review App installation and findings artifact."
     },
     "update summary": {
+      "failure": "Inspect the PR comment permissions and shared theme resolver."
+    },
+    "update summary after review failure": {
       "failure": "Inspect the PR comment permissions and shared theme resolver."
     }
   }
