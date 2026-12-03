@@ -7,14 +7,14 @@ const Json = require("@formats/json")
 const Glob = require("@formats/glob")
 const ReadmeTemplate = require("./readmeTemplate")
 
-const CONFIG_ROOT = "config/branches"
-const CONTENT_ROOT = "content/docs/repository"
-const OUTPUT_ROOT = "build/github/branches"
-
 local BranchBuilder = {}
 BranchBuilder.__index = BranchBuilder
 
 export type BranchBuilder = setmetatable<{}, typeof(BranchBuilder)>
+
+const CONFIG_ROOT = "config/branches"
+const CONTENT_ROOT = "content/docs/repository"
+const OUTPUT_ROOT = "build/github/branches"
 
 --- Create a regular output directory without following symbolic links.
 local function ensureDirectory(path: string): ()
@@ -142,11 +142,6 @@ local function overlayTemplates(
 	return copied
 end
 
---- Construct an independent generated-branch builder.
-function BranchBuilder.new(): BranchBuilder
-	return setmetatable({}, BranchBuilder)
-end
-
 --- Stage each configured branch using its declared source globs and authored documents.
 function BranchBuilder.Run(_: BranchBuilder): ()
 	if not (Fs.exists(CONTENT_ROOT) and Fs.type(CONTENT_ROOT) == "dir") then
@@ -214,5 +209,11 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 		print(`No repository branches are configured under {CONFIG_ROOT}`)
 	end
 end
+
+--- Construct an independent generated-branch builder.
+function BranchBuilder.new(): BranchBuilder
+	return setmetatable({}, BranchBuilder)
+end
+
 
 return BranchBuilder

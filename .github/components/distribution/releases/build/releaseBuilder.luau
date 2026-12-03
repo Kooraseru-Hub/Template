@@ -8,10 +8,6 @@ const Glob = require("@formats/glob")
 const ConflictPolicy = require("./conflictPolicy")
 const ReleaseAssets = require("./releaseAssets")
 
-const CONFIG_PATH = Process.env.RELEASE_SETTINGS or "config/publishing/releases/settings.json"
-const RECORD_ROOT = Process.env.RELEASE_RECORDS or "releases"
-const OUTPUT_ROOT = "build/github/releases"
-
 type ReleaseRecord = {
 	assetPatterns: Json.Value,
 	version: string,
@@ -42,6 +38,10 @@ local ReleaseBuilder = {}
 ReleaseBuilder.__index = ReleaseBuilder
 
 export type ReleaseBuilder = setmetatable<{}, typeof(ReleaseBuilder)>
+
+const CONFIG_PATH = Process.env.RELEASE_SETTINGS or "config/publishing/releases/settings.json"
+const RECORD_ROOT = Process.env.RELEASE_RECORDS or "releases"
+const OUTPUT_ROOT = "build/github/releases"
 
 local requireCommit: (string, string) -> ()
 local safeNotesPath: (string) -> string
@@ -308,11 +308,6 @@ safeNotesPath = function(notes: string): string
 	return source
 end
 
---- Construct an independent release staging operation.
-function ReleaseBuilder.new(): ReleaseBuilder
-	return setmetatable({}, ReleaseBuilder)
-end
-
 --- Stage validated release records, notes and checksummed assets into the release output.
 function ReleaseBuilder.Run(_: ReleaseBuilder): string?
 	local records, policy = decodeRecords()
@@ -371,5 +366,11 @@ function ReleaseBuilder.Run(_: ReleaseBuilder): string?
 	print(`Staged {#records} release records into {OUTPUT_ROOT}`)
 	return nil
 end
+
+--- Construct an independent release staging operation.
+function ReleaseBuilder.new(): ReleaseBuilder
+	return setmetatable({}, ReleaseBuilder)
+end
+
 
 return ReleaseBuilder

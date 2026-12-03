@@ -6,8 +6,6 @@ const Json = require("@formats/json")
 const Glob = require("@formats/glob")
 const Publication = require("@formats/github")
 
-const CONFIG_PATH = "config/issues/milestones/records"
-
 local MilestoneCatalog = {}
 
 export type Milestone = {
@@ -16,6 +14,8 @@ export type Milestone = {
 	due_on: string?,
 	description: string?,
 }
+
+const CONFIG_PATH = "config/issues/milestones/records"
 
 --- Check the configured UTC timestamp format.
 local function validDueDate(value: string): boolean

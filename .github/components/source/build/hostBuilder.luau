@@ -12,12 +12,6 @@ HostBuilder.__index = HostBuilder
 
 export type HostBuilder = setmetatable<{}, typeof(HostBuilder)>
 
---- Construct an independent host build operation.
-function HostBuilder.new(): HostBuilder
-	local fields = {}
-	return setmetatable(fields, HostBuilder)
-end
-
 --- Validate the host contracts, build the selected host or all hosts, and check declared artifacts.
 function HostBuilder.Run(_: HostBuilder): ()
 	if not (Fs.exists("build") and Fs.type("build") == "dir") then
@@ -116,5 +110,12 @@ function HostBuilder.Run(_: HostBuilder): ()
 	-- An explicitly selected target must match exactly one contract.
 	if target and selected ~= 1 then error(`Unknown CI_HOST_TARGET {target}`, 0) end
 end
+
+--- Construct an independent host build operation.
+function HostBuilder.new(): HostBuilder
+	local fields = {}
+	return setmetatable(fields, HostBuilder)
+end
+
 
 return HostBuilder

@@ -5,11 +5,11 @@ const Fs = require("@std/fs")
 const Json = require("@formats/json")
 const PackageRecords = require("./packageRecords")
 
-const OUTPUT_ROOT = "build/github/packages"
-
 local PackageBuilder = {}
 PackageBuilder.__index = PackageBuilder
 export type PackageBuilder = setmetatable<{}, typeof(PackageBuilder)>
+
+const OUTPUT_ROOT = "build/github/packages"
 
 --- Create a regular output directory without following symbolic links.
 local function ensureDirectory(path: string): ()
@@ -22,11 +22,6 @@ local function ensureDirectory(path: string): ()
 	elseif metadata ~= "dir" then
 		error(`Expected a directory: {path}`, 0)
 	end
-end
-
---- Construct an independent package staging operation.
-function PackageBuilder.new(): PackageBuilder
-	return setmetatable({}, PackageBuilder)
 end
 
 --- Validate package records and stage their declared files under the build output.
@@ -87,5 +82,11 @@ function PackageBuilder.Run(_: PackageBuilder): string?
 	print(`Staged {#index} package records into {OUTPUT_ROOT}`)
 	return nil
 end
+
+--- Construct an independent package staging operation.
+function PackageBuilder.new(): PackageBuilder
+	return setmetatable({}, PackageBuilder)
+end
+
 
 return PackageBuilder

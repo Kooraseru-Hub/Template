@@ -7,11 +7,11 @@ const Yaml = require("@formats/yaml")
 const Glob = require("@formats/glob")
 const Publication = require("@formats/github")
 
-const CONFIG_PATH = "config/issues/labels.toml"
-const FORM_PATTERN = ".github/ISSUE_TEMPLATE/*"
-
 local LabelCatalog = {}
 export type Label = { name: string, color: string, description: string }
+
+const CONFIG_PATH = "config/issues/labels.toml"
+const FORM_PATTERN = ".github/ISSUE_TEMPLATE/*"
 
 --- Validate the label catalog and normalize colors and ordering.
 function LabelCatalog.Parse(source: string): { Label }

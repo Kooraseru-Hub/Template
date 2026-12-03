@@ -69,6 +69,43 @@ local function matches(path: { string }, pattern: { string }, position: number, 
 	return matches(path, pattern, position + 1, index + 1)
 end
 
+--[[
+Two declared output globs must not be able to claim the same path.
+Both * / ? inside segments and ** spanning segments are considered.
+]]
+local function segmentOverlaps(left: string, right: string): boolean
+	local visited: { [string]: boolean } = {}
+	--[[
+		Searches pairs of character offsets for a shared match. Remembering visited pairs keeps wildcard paths from revisiting the same state.
+	]]
+	local function visit(i: number, j: number): boolean
+		local key = `{i}:{j}`
+		if visited[key] then
+			return false
+		end
+		visited[key] = true
+		if i > #left and j > #right then
+			return true
+		end
+		local a = if i <= #left then left:sub(i, i) else nil
+		local b = if j <= #right then right:sub(j, j) else nil
+		if a == "*" and visit(i + 1, j) then
+			return true
+		end
+
+		if b == "*" and visit(i, j + 1) then
+			return true
+		end
+
+		if a and b and (a == "*" or b == "*" or a == "?" or b == "?" or a == b) then
+			return visit(if a == "*" then i else i + 1, if b == "*" then j else j + 1)
+		end
+
+		return false
+	end
+	return visit(1, 1)
+end
+
 --- Test a repository-relative path against the given wildcard pattern.
 function Glob.Match(path: string, pattern: string): boolean
 	return matches(split(path), split(pattern), 1, 1)
@@ -139,43 +176,6 @@ function Glob.Find(pattern: string, root: string?): { string }
 	end
 	table.sort(results)
 	return results
-end
-
---[[
-Two declared output globs must not be able to claim the same path.
-Both * / ? inside segments and ** spanning segments are considered.
-]]
-local function segmentOverlaps(left: string, right: string): boolean
-	local visited: { [string]: boolean } = {}
-	--[[
-		Searches pairs of character offsets for a shared match. Remembering visited pairs keeps wildcard paths from revisiting the same state.
-	]]
-	local function visit(i: number, j: number): boolean
-		local key = `{i}:{j}`
-		if visited[key] then
-			return false
-		end
-		visited[key] = true
-		if i > #left and j > #right then
-			return true
-		end
-		local a = if i <= #left then left:sub(i, i) else nil
-		local b = if j <= #right then right:sub(j, j) else nil
-		if a == "*" and visit(i + 1, j) then
-			return true
-		end
-
-		if b == "*" and visit(i, j + 1) then
-			return true
-		end
-
-		if a and b and (a == "*" or b == "*" or a == "?" or b == "?" or a == b) then
-			return visit(if a == "*" then i else i + 1, if b == "*" then j else j + 1)
-		end
-
-		return false
-	end
-	return visit(1, 1)
 end
 
 --- Reports whether two globs can match a common path, treating `**` as zero or more segments.

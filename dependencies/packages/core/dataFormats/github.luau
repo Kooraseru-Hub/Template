@@ -7,6 +7,36 @@ const Process = require("@lute/process")
 
 local Publication = {}
 
+--- Send an authenticated GitHub REST request with the job-scoped token.
+local function response(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", path: string, body: Json.Value)
+	local token = Process.env.GH_TOKEN
+	if not token or token == "" then
+		error("Publication requires the run-provided GITHUB_TOKEN with the declared write permissions", 0)
+	end
+	local response = Net.request(`https://api.github.com/{path}`, {
+		method = method,
+		headers = {
+			Authorization = `Bearer {token}`,
+			Accept = "application/vnd.github+json",
+			["Content-Type"] = "application/json",
+			["X-GitHub-Api-Version"] = "2022-11-28",
+			["User-Agent"] = "Template-CI",
+		},
+		body = if body ~= nil then Json.encode(body) else nil,
+	})
+	return response
+end
+
+--- Bound and redact error details before exposing them in logs.
+local function responseMessage(body: string): string
+	local token = Process.env.GH_TOKEN
+	local safe = body:gsub("[%c]", " ")
+	if token and token ~= "" then
+		safe = safe:gsub(token:gsub("([^%w])", "%%%1"), "[redacted]")
+	end
+	return safe:sub(1, 240)
+end
+
 --- Percent-encode a GitHub REST path segment.
 function Publication.Encode(value: string): string
 	return (
@@ -36,36 +66,6 @@ function Publication.Text(value: Json.Value): string
 		error("Expected a nonempty publication string", 0)
 	end
 	return value
-end
-
---- Send an authenticated GitHub REST request with the job-scoped token.
-local function response(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", path: string, body: Json.Value)
-	local token = Process.env.GH_TOKEN
-	if not token or token == "" then
-		error("Publication requires the run-provided GITHUB_TOKEN with the declared write permissions", 0)
-	end
-	local response = Net.request(`https://api.github.com/{path}`, {
-		method = method,
-		headers = {
-			Authorization = `Bearer {token}`,
-			Accept = "application/vnd.github+json",
-			["Content-Type"] = "application/json",
-			["X-GitHub-Api-Version"] = "2022-11-28",
-			["User-Agent"] = "Template-CI",
-		},
-		body = if body ~= nil then Json.encode(body) else nil,
-	})
-	return response
-end
-
---- Bound and redact error details before exposing them in logs.
-local function responseMessage(body: string): string
-	local token = Process.env.GH_TOKEN
-	local safe = body:gsub("[%c]", " ")
-	if token and token ~= "" then
-		safe = safe:gsub(token:gsub("([^%w])", "%%%1"), "[redacted]")
-	end
-	return safe:sub(1, 240)
 end
 
 --- Return the HTTP status and decoded response object, retaining API errors.

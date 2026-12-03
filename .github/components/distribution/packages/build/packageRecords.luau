@@ -8,9 +8,6 @@ const Process = require("@lute/process")
 const Glob = require("@formats/glob")
 const ConflictPolicy = require("../../releases/build/conflictPolicy")
 
-const ROOT = "config/publishing/packages"
-const RECORD_ROOT = "config/publishing/packages"
-
 local PackageRecords = {}
 
 export type Entry = {
@@ -22,6 +19,9 @@ export type Entry = {
 	version: string?,
 }
 export type Records = { entries: { Entry }, onExisting: ConflictPolicy.Policy }
+
+const ROOT = "config/publishing/packages"
+const RECORD_ROOT = "config/publishing/packages"
 
 --- Require a configuration table containing named fields.
 local function record(value: Json.Value, label: string): Json.Object

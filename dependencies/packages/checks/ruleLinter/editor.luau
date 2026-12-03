@@ -90,10 +90,11 @@ local function readRequest(value: Json.Value): Request
 	-- A scoped request may carry an unsaved source buffer and a fixture flag.
 	if fields.scoped ~= nil then
 		const data = Json.record(fields.scoped)
-		scoped = {
-			source = if data.source == nil then nil else text(data.source, "scoped.source"),
-			fixture = if data.fixture == nil then nil else booleanField(data.fixture, "scoped.fixture"),
-		}
+		const source = data.source
+		const fixture = data.fixture
+		if source ~= nil and type(source) ~= "string" then error("Invalid scoped.source", 0) end
+		if fixture ~= nil and type(fixture) ~= "boolean" then error("Invalid scoped.fixture", 0) end
+		scoped = { source = if type(source) == "string" then source else nil, fixture = if type(fixture) == "boolean" then fixture else nil }
 	end
 	return { sources = sources, entries = entries, scoped = scoped }
 end
