@@ -74,6 +74,7 @@ function MilestoneSync.Sync(
 	-- Index existing milestones by exact title and reject ambiguity.
 	local byTitle: { [string]: Json.Object } = {}
 
+	-- Reject duplicate remote titles before selecting records to update.
 	for _, entry in existing do
 		local title = Publication.Text(entry.title)
 		if byTitle[title] then
@@ -82,6 +83,7 @@ function MilestoneSync.Sync(
 		byTitle[title] = entry
 	end
 
+	-- Reconcile desired milestones and collect receipts without removing undeclared history.
 	local receipts: { Receipt } = {}
 	local changed = false
 

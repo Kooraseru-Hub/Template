@@ -109,6 +109,7 @@ local function validVersion(versionType: string, version: string, options: Json.
 		core = core:sub(1, build - 1)
 	end
 
+	-- Recognize both plain releases and numbered prereleases against the selected format.
 	local major, minor, patch = core:match("^(%d+)%.(%d+)%.(%d+)$")
 	local preMajor, preMinor, prePatch, identifier, preNumber = core:match("^(%d+)%.(%d+)%.(%d+)%-([%w%-]+)%.(%d+)$")
 	if not (major and minor and patch) and not (preMajor and preMinor and prePatch and identifier and preNumber) then
@@ -120,6 +121,7 @@ local function validVersion(versionType: string, version: string, options: Json.
 		then { major, minor, patch }
 		else { preMajor, preMinor, prePatch, preNumber }
 
+	-- Reject leading zeros in numeric components to keep version identity canonical.
 	for _, part in parts do
 		if part and #part > 1 and part:sub(1, 1) == "0" then
 			return false
@@ -199,6 +201,7 @@ local function decodeRecords(): ({ ReleaseRecord }, ConflictPolicy.Policy)
 		return a.sequence < b.sequence
 	end)
 
+	-- Validate each version and its source commit in release sequence order.
 	for _, entry in entries do
 		local value = entry.value
 		local recordPath = entry.path
@@ -330,6 +333,7 @@ function ReleaseBuilder.Run(_: ReleaseBuilder): string?
 	ensureDirectory(OUTPUT_ROOT)
 
 	local index: { ReleaseIndexEntry } = {}
+	-- Stage each validated release in its own version directory.
 	for _, release in records do
 		local releaseDirectory = `{OUTPUT_ROOT}/{release.version}`
 		ensureDirectory(releaseDirectory)
@@ -360,6 +364,7 @@ function ReleaseBuilder.Run(_: ReleaseBuilder): string?
 		table.insert(index, entry)
 	end
 
+	-- Serialize the release index only after all assets and notes have been staged.
 	local serialized = Json.encode({ onExisting = policy, releases = index })
 	serialized = serialized:gsub('"assets":{}', '"assets":[]'):gsub('"releases":{}', '"releases":[]')
 	Fs.writeStringToFile(`{OUTPUT_ROOT}/index.json`, serialized)

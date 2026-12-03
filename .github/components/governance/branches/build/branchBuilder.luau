@@ -178,6 +178,7 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 	end
 	local readme = ReadmeTemplate.Resolve()
 
+	-- Validate each branch record before copying its declared content.
 	for _, path in records do
 		if (if Fs.exists(path) then Fs.type(path) else nil) ~= "file" then
 			error(`{path}: branch record must be a regular file`, 0)
@@ -208,6 +209,7 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 		print(`Built repository branch {name} with {copied} files`)
 	end
 
+	-- An empty branch catalog is a valid no-op, not a missing build.
 	if branchCount == 0 then
 		print(`No repository branches are configured under {CONFIG_ROOT}`)
 	end

@@ -99,6 +99,7 @@ function PackageRecords.Read(): Records
 	local identities: { [string]: boolean } = {}
 	local entries: { Entry } = {}
 
+	-- Discover package directories only; shared policy files are not individual packages.
 	for _, directory in Glob.Find(`{RECORD_ROOT}/*`) do
 		-- Root policy and documentation are not package records; only directories are discovered.
 		if not (Fs.exists(directory) and Fs.type(directory) == "dir") then

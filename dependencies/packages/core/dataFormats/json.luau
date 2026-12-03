@@ -34,6 +34,7 @@ local function value(input): Json.Value
 	-- Encode remaining tables as string-keyed JSON objects.
 	local result: Json.Object = Json.object({})
 
+	-- Object keys must be strings; reject mixed tables instead of dropping entries.
 	for key, item in items do
 		if type(key) ~= "string" then
 			error("JSON object keys must be strings", 0)

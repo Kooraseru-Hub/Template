@@ -89,6 +89,7 @@ function Glob.Find(pattern: string, root: string?): { string }
 
 	-- Use the literal prefix to limit traversal to the relevant subtree.
 	local prefix: { string } = {}
+	-- Stop at the first wildcard so the literal prefix remains a valid directory path.
 	for _, part in parts do
 		if part:find("*", 1, true) or part:find("?", 1, true) then
 			break
@@ -96,6 +97,7 @@ function Glob.Find(pattern: string, root: string?): { string }
 		table.insert(prefix, part)
 	end
 
+	-- Initialize traversal from the literal prefix and bound nonrecursive matches.
 	local base = root or "."
 	local results: { string } = {}
 	local start = table.concat(prefix, "/")
