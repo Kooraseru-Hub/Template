@@ -2,10 +2,10 @@
 --!strict
 
 -- Host-specific build entry. This implementation owns its compiler and image.
-local Process = require("@lute/process")
-local Fs = require("@std/fs")
+const Process = require("@lute/process")
+const Fs = require("@std/fs")
 
-local DOCKER_OPTIONS: Process.ProcessRunOptions = { stdio = "inherit" }
+const DOCKER_OPTIONS: Process.ProcessRunOptions = { stdio = "inherit" }
 const IMAGE = "template-windows-arm64"
 const COMPILER = "aarch64-w64-mingw32-clang"
 const OUTPUT = "build/artifacts/application/windows-arm64.exe"

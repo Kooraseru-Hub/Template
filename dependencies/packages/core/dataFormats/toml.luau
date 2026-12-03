@@ -1,7 +1,7 @@
 -- dependencies/packages/core/dataFormats/toml.luau
 --!strict
-local Process = require("@lute/process")
-local Json = require("./json")
+const Process = require("@lute/process")
+const Json = require("./json")
 --- Decode TOML using the shared parser and propagate malformed-input failures.
 local function decode(input: string)
 	local result = Process.run({ "node", "dependencies/packages/core/dataFormats/parse.mjs", "toml", input })
