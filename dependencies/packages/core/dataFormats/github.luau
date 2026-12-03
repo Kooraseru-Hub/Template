@@ -1,9 +1,9 @@
 -- dependencies/packages/core/dataFormats/github.luau
 --!strict
 
-local Json = require("@formats/json")
-local Net = require("@lute/net/client")
-local Process = require("@lute/process")
+const Json = require("@formats/json")
+const Net = require("@lute/net/client")
+const Process = require("@lute/process")
 
 local Publication = {}
 
@@ -39,7 +39,7 @@ function Publication.Text(value: Json.Value): string
 end
 
 --- Send an authenticated GitHub REST request with the job-scoped token.
-local function response(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", path: string, body: unknown?)
+local function response(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", path: string, body: Json.Value)
 	local token = Process.env.GH_TOKEN
 	if not token or token == "" then
 		error("Publication requires the run-provided GITHUB_TOKEN with the declared write permissions", 0)
@@ -72,7 +72,7 @@ end
 function Publication.Request(
 	method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
 	path: string,
-	body: unknown?
+	body: Json.Value
 ): (number, Json.Object)
 	local result = response(method, path, body)
 	if result.body == "" then

@@ -1,26 +1,26 @@
 -- dependencies/packages/checks/ruleLinter/editor.luau
 --!strict
 
-local Parser = require("@std/syntax/parser")
-local Fs = require("@std/fs")
-local Io = require("@std/io")
-local Hash = require("@formats/hash")
-local Json = require("@formats/json")
-local Runner = require("@ruleLinter/runner")
-local Diagnostic = require("@ruleLinter/diagnostic")
-local Rule = require("@ruleLinter/rule")
+const Parser = require("@std/syntax/parser")
+const Fs = require("@std/fs")
+const Io = require("@std/io")
+const Hash = require("@formats/hash")
+const Json = require("@formats/json")
+const Runner = require("@ruleLinter/runner")
+const Diagnostic = require("@ruleLinter/diagnostic")
+const Rule = require("@ruleLinter/rule")
 
-type Variant = { index: number, settings: unknown }
+type Variant = { index: number, settings: Json.Value }
 type Entry = {
 	id: string, directory: string, entry: string, readme: string,
-	configurable: boolean, settings: unknown, variants: { Variant },
+	configurable: boolean, settings: Json.Value, variants: { Variant },
 	settingsFor: { [string]: number },
 }
 type Request = { sources: { string }, entries: { Entry }, scoped: { source: string?, fixture: boolean? }? }
 
-local request = Json.decode(Io.input()) :: Request
-local sources: { Rule.Context } = {}
-local sourceHashes: { [string]: string } = {}
+const request = Json.decode(Io.input()) :: Request
+const sources: { Rule.Context } = {}
+const sourceHashes: { [string]: string } = {}
 for _, path in request.sources do
 	local source = if request.scoped and request.scoped.source ~= nil then request.scoped.source else Fs.readFileToString(path)
 	if request.scoped and not pcall(Parser.parseBlock, source) then
@@ -48,7 +48,7 @@ local function emit(file: string, rule: Entry, finding: Diagnostic.Finding, fixt
 end
 
 --- Report an unexpected rule failure as an error attributed to the checker.
-local function checkerFailed(rule: Entry, failure: unknown)
+local function checkerFailed<T>(rule: Entry, failure: T)
 	emit(rule.entry, rule, {
 		line = 1, column = 1, endLine = 1, endColumn = 1, severity = "error",
 		message = "Checker failed: " .. tostring(failure),
@@ -56,18 +56,18 @@ local function checkerFailed(rule: Entry, failure: unknown)
 end
 
 --- Report a rule configuration error with the optional failing settings index.
-local function settingsFailed(rule: Entry, failure: unknown, index: number?)
+local function settingsFailed<T>(rule: Entry, failure: T, index: number?)
 	print("::rule-settings-error::" .. Json.encode({ rule = rule.id, message = tostring(failure), index = index }))
 end
 
-local prepared: { { rule: Entry, validators: { [number]: Rule.Rule } } } = {}
+const prepared: { { rule: Entry, validators: { [number]: Rule.Rule } } } = {}
 for _, rule in request.entries do
 	local loaded, module = pcall(Runner.Load, rule.entry)
 	if not loaded then
 		checkerFailed(rule, module)
 		continue
 	end
-	if rule.configurable and (type(module) ~= "table" or type((module :: { [string]: unknown }).Create) ~= "function") then
+	if rule.configurable and not Runner.HasFactory(module) then
 		checkerFailed(rule, "A rule with settings.json must export Create(settings)")
 		continue
 	end
