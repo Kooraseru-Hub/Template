@@ -3,7 +3,7 @@ run-name: "PR feedback · ${{ github.event.workflow_run.display_title || format(
 on:
   workflow_run:
     workflows: [CI, PR-Update]
-    types: [requested, in_progress, completed]
+    types: [in_progress, completed]
   workflow_dispatch:
     inputs:
       pr:

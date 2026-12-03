@@ -49,6 +49,7 @@ function PackageBuilder.Run(_: PackageBuilder): string?
 	ensureDirectory(OUTPUT_ROOT)
 	local index: { PackageRecords.Entry } = {}
 
+	-- Stage each package independently and record its emitted files.
 	for _, entry in records.entries do
 		local directory = `{OUTPUT_ROOT}/{entry.name}`
 		ensureDirectory(directory)
@@ -74,6 +75,7 @@ function PackageBuilder.Run(_: PackageBuilder): string?
 		})
 	end
 
+	-- Write the completed index only after all packages have been staged.
 	Fs.writeStringToFile(
 		`{OUTPUT_ROOT}/index.json`,
 		(Json.encode({ onExisting = records.onExisting, packages = index }):gsub('"packages":{}', '"packages":[]'))

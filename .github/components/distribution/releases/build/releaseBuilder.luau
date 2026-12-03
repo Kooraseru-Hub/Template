@@ -97,9 +97,11 @@ local function validVersion(versionType: string, version: string, options: Json.
 		return false
 	end
 
+	-- Separate the version core from optional build metadata.
 	local core = version
 	local build = core:find("+", 1, true)
 
+	-- Reject build metadata unless the selected version format permits it.
 	if build then
 		if options.allow_build_metadata ~= true or build == #core then
 			return false
@@ -160,6 +162,7 @@ local function decodeRecords(): ({ ReleaseRecord }, ConflictPolicy.Policy)
 	local sequences: { [number]: boolean } = {}
 	local entries: { ReleaseInput } = {}
 
+	-- Discover and validate release records without following symbolic links.
 	for _, directory in Glob.Find(`{RECORD_ROOT}/*`) do
 		local metadata = (if Fs.exists(directory) then Fs.type(directory) else nil)
 		if metadata == "link" then
@@ -191,6 +194,7 @@ local function decodeRecords(): ({ ReleaseRecord }, ConflictPolicy.Policy)
 		table.insert(entries, { path = path, directory = identity, sequence = sequence, value = value })
 	end
 
+	-- Process releases in declared sequence rather than filesystem order.
 	table.sort(entries, function(a: ReleaseInput, b: ReleaseInput)
 		return a.sequence < b.sequence
 	end)
@@ -311,6 +315,7 @@ function ReleaseBuilder.Run(_: ReleaseBuilder): string?
 	local records, policy = decodeRecords()
 	local outputMetadata = (if Fs.exists(OUTPUT_ROOT) then Fs.type(OUTPUT_ROOT) else nil)
 
+	-- Refuse to replace an output path that could point outside staging.
 	if outputMetadata == "link" then
 		error(`refusing to replace a symlink: {OUTPUT_ROOT}`, 0)
 	elseif outputMetadata == "dir" then
@@ -319,7 +324,8 @@ function ReleaseBuilder.Run(_: ReleaseBuilder): string?
 		error(`expected a directory at {OUTPUT_ROOT}`, 0)
 	end
 
-		ensureDirectory("build")
+	-- Recreate the staging hierarchy before writing release artifacts.
+	ensureDirectory("build")
 	ensureDirectory("build/github")
 	ensureDirectory(OUTPUT_ROOT)
 

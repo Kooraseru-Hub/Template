@@ -19,6 +19,7 @@ local function value(input): Json.Value
 	end
 	local items = input
 
+	-- A nonempty sequence must have contiguous numeric keys.
 	if #items > 0 then
 		local result: Json.Array = {}
 		for key, item in items do
@@ -30,6 +31,7 @@ local function value(input): Json.Value
 		return result
 	end
 
+	-- Encode remaining tables as string-keyed JSON objects.
 	local result: Json.Object = Json.object({})
 
 	for key, item in items do
@@ -53,6 +55,7 @@ local function plain(input: Json.Value): Json.Value
 	end
 	local object = Json.asObject(input)
 
+	-- Preserve decoded object fields while dropping internal object metadata.
 	if object then
 		local result: Json.Object = {}
 		for key, item in object do
@@ -63,6 +66,7 @@ local function plain(input: Json.Value): Json.Value
 		return result
 	end
 
+	-- Copy array elements recursively without retaining decoder metadata.
 	local result: Json.Array = {}
 	local array = assert(Json.asArray(input), "Expected a JSON array")
 	for _, item in array do

@@ -88,12 +88,14 @@ function PackageRecords.Read(): Records
 		error("Unable to inspect package record file types", 0)
 	end
 
+	-- Reject repository entries that can point outside the tracked package tree.
 	for line in tracked.stdout:gmatch("[^\r\n]+") do
 		if line:match("^120000%s") or line:match("^160000%s") then
 			error("Package records cannot contain tracked symlinks or gitlinks", 0)
 		end
 	end
 
+	-- Track unique package identities while validating each record.
 	local identities: { [string]: boolean } = {}
 	local entries: { Entry } = {}
 

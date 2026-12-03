@@ -36,6 +36,7 @@ function ReleaseAssets.Stage(patterns: Json.Value, directory: string, commit: st
 	local sources: { [string]: boolean } = {}
 	local names: { [string]: boolean } = {}
 
+	-- Validate each glob and reject source or output-name collisions.
 	for index, pattern in patterns do
 		if
 			type(index) ~= "number"
@@ -92,6 +93,7 @@ function ReleaseAssets.Stage(patterns: Json.Value, directory: string, commit: st
 		end
 	end
 
+	-- Sort the validated assets for deterministic publication.
 	table.sort(assets, function(left: Asset, right: Asset): boolean
 		return left.name < right.name
 	end)
