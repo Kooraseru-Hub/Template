@@ -6,7 +6,7 @@ Draft, ready, reopened and synchronized PRs run the same read-only validation an
 
 ## Write admission
 
-Production dispatches default to rehearsal. Releases, branches, Pages and storage require explicit confirmation and the exact current source SHA; Roblox and DevForum retain their separate external confirmation, record controls and existing post/asset protections. Maintenance requires its own confirmation and revision. Check current source immediately before the writer. A branch advance during a remote operation is not atomic with GitHub's ref check: existing provider idempotency, compare-and-set or durable reservations remain necessary. A lost write response is ambiguous, never permission to replay blindly.
+Accepted pushes run Source: validate the exact commit before publishing the configured GitHub targets. Manual production dispatches default to rehearsal. Manual releases, branches, Pages and storage require explicit confirmation and the exact current source SHA; Roblox and DevForum retain their separate external confirmation, record controls and existing post/asset protections. Maintenance requires its own confirmation and revision. Check current source immediately before the writer. A branch advance during a remote operation is not atomic with GitHub's ref check: existing provider idempotency, compare-and-set or durable reservations remain necessary. A lost write response is ambiguous, never permission to replay blindly.
 
 ## Retry and recovery
 
