@@ -1,11 +1,11 @@
 -- .github/components/source/build/hostBuilder.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Glob = require("@formats/glob")
+const Fs = require("@std/fs")
+const Glob = require("@formats/glob")
 const Toml = require("@formats/toml")
 const Json = require("@formats/json")
-local Process = require("@lute/process")
+const Process = require("@lute/process")
 
 local HostBuilder = {}
 HostBuilder.__index = HostBuilder
@@ -37,6 +37,7 @@ function HostBuilder.Run(_: HostBuilder): ()
 	end
 	local selected = 0
 
+	-- Resolve each host contract before selecting the requested build target.
 	for _, contractPath in entries do
 		local hostName = contractPath:match("^source/hosts/([a-z0-9-]+)/host%.toml$")
 		if not hostName then error("Unexpected host contract path", 0) end
@@ -112,6 +113,7 @@ function HostBuilder.Run(_: HostBuilder): ()
 		print(`Built host from {entry}`)
 	end
 
+	-- An explicitly selected target must match exactly one contract.
 	if target and selected ~= 1 then error(`Unknown CI_HOST_TARGET {target}`, 0) end
 end
 

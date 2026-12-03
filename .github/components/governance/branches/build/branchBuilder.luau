@@ -1,15 +1,15 @@
 -- .github/components/governance/branches/build/branchBuilder.luau
 --!strict
 
-local Fs = require("@std/fs")
+const Fs = require("@std/fs")
 const Toml = require("@formats/toml")
 const Json = require("@formats/json")
-local Glob = require("@formats/glob")
+const Glob = require("@formats/glob")
 const ReadmeTemplate = require("./readmeTemplate")
 
-local CONFIG_ROOT = "config/branches"
-local CONTENT_ROOT = "content/docs/repository"
-local OUTPUT_ROOT = "build/github/branches"
+const CONFIG_ROOT = "config/branches"
+const CONTENT_ROOT = "content/docs/repository"
+const OUTPUT_ROOT = "build/github/branches"
 
 local BranchBuilder = {}
 BranchBuilder.__index = BranchBuilder
@@ -40,6 +40,7 @@ end
 local function copySource(patterns: { string }, branchRoot: string, recordPath: string): number
 	local copied = 0
 	local seen: { [string]: boolean } = {}
+	-- Reject unsafe globs before copying any branch content.
 	for _, pattern in patterns do
 		if pattern == "" or pattern:sub(1, 1) == "/" or pattern:find("\\", 1, true) then
 			error(`{recordPath}: source entries must be safe repository-relative globs`, 0)
@@ -121,6 +122,7 @@ local function overlayTemplates(
 	readme: ReadmeTemplate.Context
 ): number
 	local copied = 0
+	-- Overlay only descendants of the selected template root.
 	for _, source in Glob.Find(`{sourceRoot}/**`) do
 		if source == sourceRoot then
 			continue
@@ -153,6 +155,7 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 
 	local outputMetadata = (if Fs.exists(OUTPUT_ROOT) then Fs.type(OUTPUT_ROOT) else nil)
 
+	-- Never replace a symbolic link or an unexpected output object.
 	if outputMetadata == "link" then
 		error(`refusing to replace a symlink: {OUTPUT_ROOT}`, 0)
 	elseif outputMetadata == "dir" then
@@ -161,6 +164,7 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 		error(`expected a directory at {OUTPUT_ROOT}`, 0)
 	end
 
+	-- Recreate the staging directories after validating the previous output.
 	ensureDirectory("build")
 	ensureDirectory("build/github")
 	ensureDirectory(OUTPUT_ROOT)

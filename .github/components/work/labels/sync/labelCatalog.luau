@@ -1,11 +1,11 @@
 -- .github/components/work/labels/sync/labelCatalog.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Toml = require("@formats/toml")
-local Yaml = require("@formats/yaml")
-local Glob = require("@formats/glob")
-local Publication = require("@formats/github")
+const Fs = require("@std/fs")
+const Toml = require("@formats/toml")
+const Yaml = require("@formats/yaml")
+const Glob = require("@formats/glob")
+const Publication = require("@formats/github")
 
 const CONFIG_PATH = "config/issues/labels.toml"
 const FORM_PATTERN = ".github/ISSUE_TEMPLATE/*"
@@ -17,12 +17,14 @@ export type Label = { name: string, color: string, description: string }
 function LabelCatalog.Parse(source: string): { Label }
 	local root = Publication.Record(Toml.decode(source))
 
+	-- Reject unsupported top-level fields before parsing the catalog.
 	for field in root do
 		if field ~= "labels" then
 			error(`{CONFIG_PATH}: unknown field {field}`, 0)
 		end
 	end
 
+	-- Require a collection of label records before constructing the lookup.
 	local entries = root.labels
 	if type(entries) ~= "table" then
 		error(`{CONFIG_PATH}: expected [[labels]] entries`, 0)
@@ -84,6 +86,7 @@ function LabelCatalog.ValidateForms(labels: { Label }): ()
 	for _, label in labels do
 		declared[label.name:lower()] = true
 	end
+	-- Check every issue form against the declared case-insensitive label names.
 	for _, path in Glob.Find(FORM_PATTERN) do
 		if not path:match("%.ya?ml$") or not (Fs.exists(path) and Fs.type(path) == "file") then
 			continue
