@@ -18,7 +18,87 @@ type Entry = {
 }
 type Request = { sources: { string }, entries: { Entry }, scoped: { source: string?, fixture: boolean? }? }
 
-const request = Json.decode(Io.input()) :: Request
+--- Require a string from the decoded editor protocol rather than asserting its type.
+local function text(value: Json.Value, field: string): string
+	if type(value) ~= "string" then error("Invalid editor request string: " .. field, 0) end
+	return value
+end
+
+--- Require a numeric field from the decoded editor protocol.
+local function numberField(value: Json.Value, field: string): number
+	if type(value) ~= "number" then error("Invalid editor request number: " .. field, 0) end
+	return value
+end
+
+--- Require a boolean field from the decoded editor protocol.
+local function booleanField(value: Json.Value, field: string): boolean
+	if type(value) ~= "boolean" then error("Invalid editor request boolean: " .. field, 0) end
+	return value
+end
+
+--- Preserve array ordering and reject nonnumeric or sparse keys.
+local function array(value: Json.Value, field: string): Json.Array
+	if type(value) ~= "table" then error("Invalid editor request array: " .. field, 0) end
+	const items: Json.Array = {}
+	for index, item in value do
+		if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > #value then
+			error("Invalid editor request array index: " .. field, 0)
+		end
+		items[index] = item
+	end
+	return items
+end
+
+--- Decode a rule entry while validating every field used by the editor runner.
+local function readEntry(value: Json.Value): Entry
+	const fields = Json.record(value)
+	const variants: { Variant } = {}
+	const settingsFor: { [string]: number } = {}
+
+	-- Configuration variants are selected by their numeric index.
+	for _, item in array(fields.variants, "variants") do
+		const variant = Json.record(item)
+		table.insert(variants, { index = numberField(variant.index, "variant.index"), settings = variant.settings })
+	end
+	-- Validate the source-to-settings index before evaluating a rule.
+	for path, index in Json.record(fields.settingsFor) do
+		settingsFor[path] = numberField(index, "settingsFor")
+	end
+	return {
+		id = text(fields.id, "id"), directory = text(fields.directory, "directory"),
+		entry = text(fields.entry, "entry"), readme = text(fields.readme, "readme"),
+		configurable = booleanField(fields.configurable, "configurable"),
+		settings = fields.settings, variants = variants, settingsFor = settingsFor,
+	}
+end
+
+--- Validate the incoming editor request before loading any rule module.
+local function readRequest(value: Json.Value): Request
+	const fields = Json.record(value)
+	const sources: { string } = {}
+	const entries: { Entry } = {}
+	-- Validate all source paths and rule entries before processing them.
+	for _, source in array(fields.sources, "sources") do
+		table.insert(sources, text(source, "source"))
+	end
+	-- Preserve the supplied rule order and checked configuration.
+	for _, entry in array(fields.entries, "entries") do
+		table.insert(entries, readEntry(entry))
+	end
+	local scoped: { source: string?, fixture: boolean? }? = nil
+
+	-- A scoped request may carry an unsaved source buffer and a fixture flag.
+	if fields.scoped ~= nil then
+		const data = Json.record(fields.scoped)
+		scoped = {
+			source = if data.source == nil then nil else text(data.source, "scoped.source"),
+			fixture = if data.fixture == nil then nil else booleanField(data.fixture, "scoped.fixture"),
+		}
+	end
+	return { sources = sources, entries = entries, scoped = scoped }
+end
+
+const request = readRequest(Json.decode(Io.input()))
 const sources: { Rule.Context } = {}
 const sourceHashes: { [string]: string } = {}
 for _, path in request.sources do

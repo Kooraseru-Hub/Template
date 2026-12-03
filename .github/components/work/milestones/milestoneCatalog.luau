@@ -50,7 +50,7 @@ function MilestoneCatalog.Read(): { Milestone }
 		if status ~= "planned" and status ~= "released" then
 			error(`{CONFIG_PATH}: planned milestone {version} status must be planned or released`, 0)
 		end
-		local normalizedStatus = status :: "planned" | "released"
+		local normalizedStatus: "planned" | "released" = status
 		local dueOn = entry.due_on
 		if dueOn ~= nil and (type(dueOn) ~= "string" or not validDueDate(dueOn)) then
 			error(`{CONFIG_PATH}: planned milestone {version} due_on must be an RFC 3339 UTC timestamp`, 0)
