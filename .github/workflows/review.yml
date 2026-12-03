@@ -1,8 +1,8 @@
-name: PR Results
+name: PR Feedback
 run-name: "PR feedback · ${{ github.event.workflow_run.display_title || format('PR #{0}', inputs.pr) }}"
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, PR-Update]
     types: [completed]
   workflow_dispatch:
     inputs:
