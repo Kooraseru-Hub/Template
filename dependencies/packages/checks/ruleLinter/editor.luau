@@ -67,7 +67,7 @@ for _, rule in request.entries do
 		checkerFailed(rule, module)
 		continue
 	end
-	if rule.configurable and (type(module) ~= "table" or type((module :: { [string]: unknown }).Create) ~= "function") then
+	if rule.configurable and type(module.Create) ~= "function" then
 		checkerFailed(rule, "A rule with settings.json must export Create(settings)")
 		continue
 	end

@@ -10,7 +10,7 @@ export type Array = Json.Array
 -- The standard JSON library marks objects internally. Keep that detail inside
 -- this module so configuration consumers see ordinary named fields.
 --- Normalize plain Luau values into the standard JSON library's typed representation.
-local function value(input: unknown): Json.Value
+local function value(input): Json.Value
 	if input == nil or type(input) == "boolean" or type(input) == "string" or type(input) == "number" then
 		return input
 	end
