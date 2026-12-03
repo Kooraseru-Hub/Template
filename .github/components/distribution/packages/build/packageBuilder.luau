@@ -1,11 +1,11 @@
 -- .github/components/distribution/packages/build/packageBuilder.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Json = require("@formats/json")
-local PackageRecords = require("./packageRecords")
+const Fs = require("@std/fs")
+const Json = require("@formats/json")
+const PackageRecords = require("./packageRecords")
 
-local OUTPUT_ROOT = "build/github/packages"
+const OUTPUT_ROOT = "build/github/packages"
 
 local PackageBuilder = {}
 PackageBuilder.__index = PackageBuilder
@@ -34,6 +34,7 @@ function PackageBuilder.Run(_: PackageBuilder): string?
 	local records = PackageRecords.Read()
 	local metadata = (if Fs.exists(OUTPUT_ROOT) then Fs.type(OUTPUT_ROOT) else nil)
 
+	-- Only replace a normal output directory; never follow a symbolic link.
 	if metadata == "link" then
 		error(`Refusing to replace a symlink: {OUTPUT_ROOT}`, 0)
 	elseif metadata == "dir" then
@@ -42,6 +43,7 @@ function PackageBuilder.Run(_: PackageBuilder): string?
 		error(`Expected directory: {OUTPUT_ROOT}`, 0)
 	end
 
+	-- Recreate the staging hierarchy after validating the old output.
 	ensureDirectory("build")
 	ensureDirectory("build/github")
 	ensureDirectory(OUTPUT_ROOT)

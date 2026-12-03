@@ -1,16 +1,16 @@
 -- .github/components/distribution/releases/build/releaseBuilder.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Process = require("@lute/process")
-local Json = require("@formats/json")
-local Glob = require("@formats/glob")
-local ConflictPolicy = require("./conflictPolicy")
-local ReleaseAssets = require("./releaseAssets")
+const Fs = require("@std/fs")
+const Process = require("@lute/process")
+const Json = require("@formats/json")
+const Glob = require("@formats/glob")
+const ConflictPolicy = require("./conflictPolicy")
+const ReleaseAssets = require("./releaseAssets")
 
-local CONFIG_PATH = Process.env.RELEASE_SETTINGS or "config/publishing/releases/settings.json"
-local RECORD_ROOT = Process.env.RELEASE_RECORDS or "releases"
-local OUTPUT_ROOT = "build/github/releases"
+const CONFIG_PATH = Process.env.RELEASE_SETTINGS or "config/publishing/releases/settings.json"
+const RECORD_ROOT = Process.env.RELEASE_RECORDS or "releases"
+const OUTPUT_ROOT = "build/github/releases"
 
 type ReleaseRecord = {
 	assetPatterns: Json.Value,

@@ -3,40 +3,32 @@
 
 const Diagnostic = require("@ruleLinter/diagnostic")
 const Rule = require("@ruleLinter/rule")
-const Json = require("@formats/json")
-
-export type Module = Rule.Rule | { Create: (Json.Value) -> Rule.Rule }
 
 --- Load a workspace-relative rule module, propagating load failures.
-local function loadRule(entry: string): Module
+local function loadRule(entry: string): unknown
 	local modulePath = "@workspace/" .. entry:gsub("/init%.luau$", ""):gsub("%.luau$", "")
 	local loaded, result = pcall(require, modulePath)
 	if not loaded then
 		error(tostring(result), 0)
 	end
-	if type(result) ~= "table" then
-		error("Rule module must return a table", 0)
-	end
 	return result
 end
 
---- Determine whether a loaded rule module exposes a configuration factory.
-local function hasFactory(module: Module): boolean
-	return type(rawget(module, "Create")) == "function"
-end
-
 --- Instantiate a configured rule or validate an already constructed rule.
-local function configure(module: Module, settings: Json.Value): Rule.Rule
-	const create = rawget(module, "Create")
-	const result = if type(create) == "function" then create(settings) else module
-	if type(result) ~= "table" then
-		error("Rule factory must return a table", 0)
+local function configure(module: unknown, settings: unknown): Rule.Rule
+	local result = module
+
+	if type(module) == "table" then
+		local create = (module :: { [string]: unknown }).Create
+		if type(create) == "function" then
+			result = (create :: (unknown) -> unknown)(settings)
+		end
 	end
-	const validator = result :: Rule.Rule
-	if type(validator.Check) ~= "function" then
+
+	if type(result) ~= "table" or type(result.Check) ~= "function" then
 		error("Rule does not implement Check", 0)
 	end
-	return validator
+	return result :: Rule.Rule
 end
 
 --- Evaluate a configured validator against each source, attributing failures to its identity.
@@ -67,4 +59,4 @@ local function run(entries: { string }, sources: { Rule.Context }): { Diagnostic
 	return diagnostics
 end
 
-return { Load = loadRule, HasFactory = hasFactory, Configure = configure, Check = check, Run = run }
+return { Load = loadRule, Configure = configure, Check = check, Run = run }

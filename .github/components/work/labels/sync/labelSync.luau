@@ -39,7 +39,7 @@ function LabelSync.Sync(
 		local path = `repos/{repository}/labels/{Publication.Encode(label.name)}`
 		local status, current = request("GET", path, nil)
 		if status == 404 then
-			local created = request("POST", `repos/{repository}/labels`, label)
+			local created = request("POST", `repos/{repository}/labels`, { name = label.name, color = label.color, description = label.description })
 			Publication.RequireSuccess(created, `Create label {label.name}; issues write permission is required`)
 			print(`Created label {label.name}`)
 			changed = true

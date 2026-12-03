@@ -1,15 +1,15 @@
 -- .github/components/distribution/packages/build/packageRecords.luau
 --!strict
 
-local Fs = require("@std/fs")
+const Fs = require("@std/fs")
 const Toml = require("@formats/toml")
 const Json = require("@formats/json")
-local Process = require("@lute/process")
-local Glob = require("@formats/glob")
-local ConflictPolicy = require("../../releases/build/conflictPolicy")
+const Process = require("@lute/process")
+const Glob = require("@formats/glob")
+const ConflictPolicy = require("../../releases/build/conflictPolicy")
 
-local ROOT = "config/publishing/packages"
-local RECORD_ROOT = "config/publishing/packages"
+const ROOT = "config/publishing/packages"
+const RECORD_ROOT = "config/publishing/packages"
 
 local PackageRecords = {}
 
@@ -68,12 +68,14 @@ function PackageRecords.Read(): Records
 	local root = record(Toml.decode(Fs.readFileToString(`{ROOT}/settings.toml`)), ROOT)
 	local settings = record(root.packages, "packages")
 
+	-- Reject unrecognized shared settings before interpreting the conflict policy.
 	for field in settings do
 		if field ~= "on_existing" then
 			error(`{ROOT}/settings.toml: unknown shared setting {field}`, 0)
 		end
 	end
 
+	-- Resolve the shared conflict policy before discovering individual packages.
 	local policy = ConflictPolicy.Parse(settings.on_existing, `{ROOT}/settings.toml`)
 	if not Fs.exists(RECORD_ROOT) then
 		return { entries = {}, onExisting = policy }

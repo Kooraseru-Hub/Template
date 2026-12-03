@@ -1,9 +1,9 @@
 -- .github/components/distribution/releases/build/releaseAssets.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Process = require("@lute/process")
-local Hash = require("@formats/hash")
+const Fs = require("@std/fs")
+const Process = require("@lute/process")
+const Hash = require("@formats/hash")
 const Glob = require("@formats/glob")
 const Json = require("@formats/json")
 
@@ -24,6 +24,7 @@ function ReleaseAssets.Stage(patterns: Json.Value, directory: string, commit: st
 	end
 	local head = Process.run({ "git",  "rev-parse", "HEAD" })
 
+	-- Require the build checkout to match the commit selected for publication.
 	if not head.ok or head.stdout:gsub("%s+$", "") ~= commit then
 		error(
 			"Release assets must come from the checked-out release source commit; refusing to attach another commit's binaries",
@@ -31,6 +32,7 @@ function ReleaseAssets.Stage(patterns: Json.Value, directory: string, commit: st
 		)
 	end
 
+	-- Track source paths and staged names independently to reject collisions.
 	local sources: { [string]: boolean } = {}
 	local names: { [string]: boolean } = {}
 
