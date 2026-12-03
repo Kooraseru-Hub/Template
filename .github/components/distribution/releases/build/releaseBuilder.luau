@@ -128,6 +128,7 @@ local function validVersion(versionType: string, version: string, options: Json.
 		end
 	end
 
+	-- Enforce the configured prerelease identifier after validating the numeric components.
 	if identifier and options.prerelease_identifier and identifier ~= options.prerelease_identifier then
 		return false
 	end
