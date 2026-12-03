@@ -32,9 +32,14 @@ test("irreversible mutations are explicitly authorized and recheck the current s
     assert.match(m,/inputs\.confirm/);assert.match(m,/AUTHORIZED_SHA/);
 });
 test("queued writes cannot cancel one another and PR preview paths share a group",()=>{
-    for(const name of ["publish","maintenance","review","preview","pr-summary","retire-preview"]){
+    for(const name of ["publish","maintenance","review","preview","retire-preview"]){
         const s=workflow(name);assert.match(s,/queue: max/);assert.doesNotMatch(s,/cancel-in-progress: true/);
     }
+    const review=workflow("review");
+    assert.equal(fs.existsSync(path.join(root,".github/workflows/pr-summary.yml")),false);
+    assert.match(review,/workflow_dispatch:/);
+    assert.ok(review.indexOf("name: update pull request summary") < review.indexOf("name: replace native review comments"));
+    assert.match(review,/group: ci-pr-\$\{\{ needs.resolve.outputs.pr \}\}/);
     assert.match(workflow("preview"),/format\('ci-pr-\{0\}', inputs.preview_pr\)/);
     assert.match(workflow("ci"),/cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
 });
