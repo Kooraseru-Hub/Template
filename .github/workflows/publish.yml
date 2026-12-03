@@ -57,7 +57,7 @@ jobs:
       - name: check required results
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+        run: jq -e 'length == 2 and all(.[]; .result == "success" and .outputs.verified == "true")' <<< "$RESULTS"
   authorize:
     name: authorize publication
     needs: required
@@ -356,3 +356,31 @@ jobs:
           REPORT_CONFIG: config/reports/publish.json
           GH_TOKEN: ${{ github.token }}
         run: node .github/components/quality/reporting/execution.cjs
+  publication-required:
+    name: Publication Required
+    if: ${{ always() }}
+    needs: [required, authorize, github, storage, external-rehearsal, roblox, devforum]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+          TARGET: ${{ inputs.target }}
+          CONFIRMED: ${{ inputs.confirm_publication }}
+          EXTERNAL: ${{ inputs.confirm_external }}
+        run: |
+          set -euo pipefail
+          selected=(required)
+          case "$TARGET" in
+            rehearse) ;;
+            releases|branches|pages) [[ "$CONFIRMED" == true ]]; selected+=(authorize github);;
+            storage) [[ "$CONFIRMED" == true ]]; selected+=(authorize storage);;
+            roblox|devforum)
+              selected+=(external-rehearsal)
+              if [[ "$EXTERNAL" == true ]]; then selected+=(authorize "$TARGET"); fi
+              ;;
+            *) exit 1;;
+          esac
+          for job in "${selected[@]}"; do
+            jq -e --arg job "$job" '.[$job].result == "success"' <<< "$RESULTS" || { echo "::error::Required publication job $job did not succeed"; exit 1; }
+          done
