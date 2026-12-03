@@ -32,7 +32,7 @@ test("irreversible mutations are explicitly authorized and recheck the current s
     assert.match(m,/inputs\.confirm/);assert.match(m,/AUTHORIZED_SHA/);
 });
 test("queued writes cannot cancel one another and PR preview paths share a group",()=>{
-    for(const name of ["publish","maintenance","review","preview","pr-summary","close"]){
+    for(const name of ["publish","maintenance","review","preview","pr-summary","retire-preview"]){
         const s=workflow(name);assert.match(s,/queue: max/);assert.doesNotMatch(s,/cancel-in-progress: true/);
     }
     assert.match(workflow("preview"),/format\('ci-pr-\{0\}', inputs.preview_pr\)/);
