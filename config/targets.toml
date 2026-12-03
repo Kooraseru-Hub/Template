@@ -11,6 +11,11 @@ repository = "current"
 # shared_tools = "example-org/shared-tools"
 # organization = "example-org"
 
+[github.source_publication]
+# A verified commit on source automatically publishes these GitHub targets.
+# Optional external operations (Roblox, DevForum, storage) remain explicit.
+targets = ["releases", "branches", "pages"]
+
 # Cloudflare Pages is the only preview host; ci/run-preview-* refs are temporary.
 [github.previews]
 # Use the organization's shared Direct Upload project; no per-repository host.

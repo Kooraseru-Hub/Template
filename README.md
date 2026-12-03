@@ -27,10 +27,10 @@ The example Windows builds use Docker. For local host builds, run `node dependen
 
 ## GitHub Actions
 
-- **CI:** read-only checks, host builds and tests, documentation, distribution staging, and a final `CI Required` check.
-- **Publish:** select `rehearse`, `releases`, `branches`, `pages`, `storage`, `roblox`, or `devforum` from Run workflow. Rehearsal never writes externally. Real publication requires an explicit selection on the default branch.
-- **Maintenance:** validate or reconcile labels and planned milestones.
-- **PR Results:** trusted review comments and Cloudflare preview publication from completed CI artifacts. Closing a PR retires its preview.
+- **Pull Request:** read-only checks, host builds and tests, documentation, distribution staging, and the `CI Required` and `Code Warnings` checks. Closure sends only a cleanup signal.
+- **PR Follow-up:** trusted review comments, Cloudflare deployment from completed same-repository PR artifacts, and cleanup after closure.
+- **Source:** validates and builds the accepted revision, then publishes the GitHub targets selected in `config/targets.toml`. Publication stays behind the existing protected environments.
+- **Manual:** one Run workflow menu for previews, labels and milestones, feedback repair, publication recovery, and optional external operations. Rehearsals never write externally; live manual publication requires explicit confirmation on the current default branch.
 
 The shared renderer is pinned independently from [Documentation](https://github.com/Kooraseru-Hub/Documentation); visual parity development and its fixtures live there, not in consumer repositories. Reusable release, branch and documentation preview actions are pinned directly to reviewed commits of [CI-Packages](https://github.com/Kooraseru-Hub/CI-Packages). They are independent packages, not a scheduler.
 
@@ -77,7 +77,7 @@ The [schemas directory](schemas/README.md) contains local pinned contracts. New 
 
 ### Organization credentials and temporary documentation previews
 
-Template now lives at `Kooraseru-Hub/Template`. The automatic same-repository PR preview build is credential-free; the trusted default-branch PR Results workflow deploys the verified artifact to the configured Cloudflare Pages Direct Upload project and retires the alias when the PR closes. Manual branch preview builds use the same upstream Documentation renderer. Consumers share the organization preview project through `config/targets.toml`; the preview publisher scopes aliases and routes by repository identity.
+Template now lives at `Kooraseru-Hub/Template`. The automatic same-repository PR preview build is credential-free; the trusted default-branch PR Follow-up workflow deploys the verified artifact to the configured Cloudflare Pages Direct Upload project and retires the alias when the PR closes. Manual branch preview builds use the same upstream Documentation renderer. Consumers share the organization preview project through `config/targets.toml`; the preview publisher scopes aliases and routes by repository identity.
 
 The preview publisher reads organization secret `CLOUDFLARE_PAGES_API_TOKEN` and variable `CLOUDFLARE_ACCOUNT_ID` in its credential-bearing step. The internal Wrangler variable remains `CLOUDFLARE_API_TOKEN`. Give the token access to the intended Pages account. The organization App uses `APP_ID` and `APP_PRIVATE_KEY` through the official pinned `actions/create-github-app-token` action. After successful default-branch CI, a separate trusted job verifies the repository-scoped metadata-only installation token; the official action automatically revokes it at job completion. Inline code reviews use their own repository-scoped App token (Actions read, Contents read, Pull requests write) and recognize the authenticated App slug as well as legacy review threads. PR summaries and preview lifecycle comments intentionally retain `github.token` until the shared preview publisher's ownership handling is migrated together. No App credentials are injected into PR builds. These checks do not configure or delete remote credentials, and do not change live release publication policy.
 

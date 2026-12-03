@@ -13,7 +13,7 @@ test("transient reads back off, permanent failures and writes are not replayed",
 });
 test("draft and ready transitions run validation, while the required gate ignores reporting availability",()=>{
     const ci=workflow("ci");
-    assert.match(ci,/types: \[opened, reopened, synchronize, ready_for_review, converted_to_draft\]/);
+    assert.match(ci,/types: \[opened, reopened, synchronize, ready_for_review, converted_to_draft, closed\]/);
     assert.doesNotMatch(ci,/\.draft\b/);
     const gate=ci.split("\n  required:\n")[1].split("\n  report:\n")[0];
     assert.match(gate,/needs: \[policy, validate, build\]/);assert.match(gate,/jq -e/);
@@ -32,12 +32,12 @@ test("irreversible mutations are explicitly authorized and recheck the current s
     assert.match(m,/inputs\.confirm/);assert.match(m,/AUTHORIZED_SHA/);
 });
 test("queued writes cannot cancel one another and PR preview paths share a group",()=>{
-    for(const name of ["publish","maintenance","review","preview","retire-preview"]){
+    for(const name of ["publish","maintenance","review","preview","source"]){
         const s=workflow(name);assert.match(s,/queue: max/);assert.doesNotMatch(s,/cancel-in-progress: true/);
     }
     const review=workflow("review");
     assert.equal(fs.existsSync(path.join(root,".github/workflows/pr-summary.yml")),false);
-    assert.match(review,/workflow_dispatch:/);
+    assert.match(review,/workflow_call:/);
     assert.ok(review.indexOf("name: update pull request summary") < review.indexOf("name: replace native review comments"));
     assert.match(review,/group: ci-pr-\$\{\{ needs.resolve.outputs.pr \}\}/);
     assert.match(workflow("preview"),/format\('ci-pr-\{0\}', inputs.preview_pr\)/);
