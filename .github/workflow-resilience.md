@@ -10,7 +10,7 @@ Production dispatches default to rehearsal. Releases, branches, Pages and storag
 
 ## Retry and recovery
 
-Read-only GitHub requests use bounded exponential backoff for transient transport or selected HTTP failures. Do not retry mutations blindly. If validation succeeded but summary feedback is stale/missing, run **PR Summary** on the default branch with the PR number and, if available, the exact completed CI run ID for its current head. It uses trusted source, does not execute candidate scripts, and does not deploy previews or run builds again. If no run is supplied it initializes pending without erasing a completed same-revision summary. Retry a failed independent job rather than repeating completed build or measurement stages. Preserve artifacts and record identifiers. No workflow can self-heal while GitHub is not scheduling runners.
+Read-only GitHub requests use bounded exponential backoff for transient transport or selected HTTP failures. Do not retry mutations blindly. If validation succeeded but summary feedback is stale/missing, run **PR Feedback** on the default branch with the PR number and exact completed PR-Update run ID for its current head. It uses trusted source, does not execute candidate scripts, and does not deploy previews or run builds again. Retry a failed independent job rather than repeating completed build or measurement stages. Preserve artifacts and record identifiers. No workflow can self-heal while GitHub is not scheduling runners.
 
 ## Concurrency
 
@@ -22,7 +22,7 @@ Run the resilience and existing publication journal/summary tests in ordinary CI
 
 ## Live diagnostics
 
-PR review reconciles the entire current diagnostic inventory on each completed CI revision. Native inline comments cover added and visible context lines; unchanged files and lines outside the diff are linked in rolling PR comments. Stale or duplicate bot-only review comments are deleted, including previously resolved threads. Human discussions are retained. Missing/incomplete reports cannot clear old findings. Accepted-source commit-comment publication is retired; normal check annotations and artifacts remain. The PR blocking policy is unchanged. Legacy historical commit comments are not mass-deleted by this change.
+PR review reconciles the entire current diagnostic inventory on each completed CI revision. Native inline comments cover added and visible context lines; native file-level threads cover other findings in changed files; findings in unchanged files remain in CI reports and the quality gate, rather than PR conversation comments. Legacy marked rolling comments are removed after complete successful publication. One PR Feedback workflow consumes completed CI review reports, updates the single summary, then replaces native review threads in the same job. Manual recovery dispatches the same workflow with a completed run ID; review failures update the same summary. After a complete scan of a new PR head, prior-revision bot-only review comments are deleted before replacement, including previously resolved threads. Reruns of the same revision reuse current findings. Human discussions are retained. Missing/incomplete reports cannot clear old findings. Accepted-source commit-comment publication is retired; normal check annotations and artifacts remain. The PR blocking policy is unchanged. Legacy historical commit comments are not mass-deleted by this change.
 
 ## Required completion and publication rehearsal
 
