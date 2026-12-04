@@ -54,6 +54,19 @@ jobs:
           RECOVERY_PR: ${{ inputs.pr }}
           RECOVERY_RUN: ${{ inputs.ci_run }}
         run: node .github/components/quality/code-review/recover-summary.cjs
+  benchmark-access:
+    name: Benchmark Access
+    needs: resolve
+    if: github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.conclusion == 'success' && needs.resolve.outputs.pr != ''
+    uses: ./.github/workflows/benchmark-access.yml
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    with:
+      pr: ${{ needs.resolve.outputs.pr }}
+      head: ${{ needs.resolve.outputs.sha }}
+      ci_run: ${{ needs.resolve.outputs.run }}
   preview:
     name: deploy preview
     needs: resolve

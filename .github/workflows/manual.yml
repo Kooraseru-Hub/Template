@@ -6,10 +6,10 @@ on:
       target:
         description: Operation to run
         type: choice
-        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback]
+        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback, pr-benchmark]
         default: rehearse
       revision:
-        description: Exact current source SHA for live publication or maintenance
+        description: Exact source SHA for publication or maintenance, or exact PR head for benchmarking
         type: string
       confirm_publication:
         description: Confirm live GitHub publication, storage, or maintenance
@@ -94,3 +94,14 @@ jobs:
       ci_run: ${{ inputs.ci_run }}
     secrets:
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+  benchmark-access:
+    name: Benchmark Access
+    if: inputs.target == 'pr-benchmark'
+    uses: ./.github/workflows/benchmark-access.yml
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    with:
+      pr: ${{ format('{0}', inputs.pr) }}
+      head: ${{ inputs.revision }}
