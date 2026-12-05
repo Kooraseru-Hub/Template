@@ -7,17 +7,20 @@ const echarts = require("echarts");
 const label = value => typeof value === "string" && /^[\p{L}\p{N} ._:/+×()%–-]{1,45}$/u.test(value);
 
 function validate(spec) {
-    const {version, categories, series, panels} = spec ?? {};
+    const {version, categories, series, panels, seriesColors} = spec ?? {};
     if (version !== 1 || !Array.isArray(categories) || categories.length < 1 || categories.length > 8 ||
         !categories.every(label) || new Set(categories).size !== categories.length ||
         !Array.isArray(series) || series.length < 2 || series.length > 3 || !series.every(label) ||
-        new Set(series).size !== series.length || !Array.isArray(panels) || panels.length < 1 || panels.length > 2 ||
+        new Set(series).size !== series.length ||
+        (seriesColors !== undefined && (!Array.isArray(seriesColors) || seriesColors.length !== series.length ||
+            seriesColors.some(color => color !== null && (typeof color !== "string" || !/^#[a-f0-9]{6}$/i.test(color))))) ||
+        !Array.isArray(panels) || panels.length < 1 || panels.length > 2 ||
         panels.some(panel => !label(panel?.title) || !Array.isArray(panel.values) || panel.values.length !== series.length ||
             panel.values.some(row => !Array.isArray(row) || row.length !== categories.length ||
                 row.some(n => typeof n !== "number" || !Number.isFinite(n) || n <= 0)))) {
         throw Error("Invalid additional benchmark chart");
     }
-    return {categories, series, panels};
+    return {categories, series, panels, seriesColors};
 }
 
 function option(data, theme, width) {
@@ -36,7 +39,7 @@ function option(data, theme, width) {
         data.series.forEach((name, index) => {
             chart.series.push({type: "bar", name, xAxisIndex: i, yAxisIndex: i, data: panel.values[index],
                 barMaxWidth: 32,
-                itemStyle: {color: colors[index], ...(index ? {decal: {symbol: index === 1 ? "rect" : "circle",
+                itemStyle: {color: data.seriesColors?.[index] ?? colors[index], ...(index ? {decal: {symbol: index === 1 ? "rect" : "circle",
                     dashArrayX: index === 1 ? [1,0] : [3,3], dashArrayY: [2,4], rotation: 0.65, color: theme.background}} : {})},
                 label: {show: width >= 800, position: "top", color: theme.foreground, fontSize: theme.fontSize - 2,
                     formatter: ({value}) => Number(value.toFixed(2)) + "×"}});
