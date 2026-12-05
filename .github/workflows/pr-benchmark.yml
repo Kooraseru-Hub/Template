@@ -43,10 +43,10 @@ jobs:
           artifact-ids: ${{ inputs.measurement }}
           path: build/pr-benchmark
           merge-multiple: true
-      - uses: ./build/benchmark-template/.github/actions/render-benchmark
-        with:
-          directory: build/pr-benchmark
-          layout: ${{ inputs.layout }}
+      - name: Render benchmark files
+        env:
+          BENCHMARK_LAYOUT: ${{ inputs.layout }}
+        run: bash build/benchmark-template/.github/components/quality/benchmark/render.sh build/pr-benchmark "$BENCHMARK_LAYOUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         id: bundle
         with:
