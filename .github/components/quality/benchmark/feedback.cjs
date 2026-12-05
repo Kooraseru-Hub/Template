@@ -1,5 +1,6 @@
 "use strict";
 const fs = require("node:fs");
+const { imageAddress } = require("./preview-image.cjs");
 const { validate, measurements } = require("./result.cjs");
 const Badge = require(require("node:path").resolve(".github/components/quality/reporting/badges.cjs"));
 const {badge,centered,table} = require("../reporting/summary-ui.cjs");
@@ -40,7 +41,7 @@ function restore(body,prior,head,base) {
     const match=marker.exec(prior||"");
     return insert(body,match&&match[1]===head&&match[2]===base&&match[0].length<=16000?match[0]:"");
 }
-function section({head,base,run,repository,receipt,theme,historical=false,artifact}) {
+function section({head,base,run,repository,repositoryId,pr,attempt,receipt,theme,historical=false,artifact,image}) {
     if (!SHA.test(head || "") || !SHA.test(base || "") || !ID.test(run || "") || !REPO.test(repository || "")) return "";
     const url = "https://github.com/"+repository+"/actions/runs/"+run;
     const verdict = {
@@ -57,6 +58,8 @@ function section({head,base,run,repository,receipt,theme,historical=false,artifa
         centered(buttons),
         "",
         ...(historical ? ["**Historical comparison:** the accepted base has changed since this run.",""] : []),
+        ...(imageAddress(image,{head,run,repository,repositoryId,pr,attempt}) ?
+            ['<p align="center"><img width="100%" src="'+image+'" alt="Measured base and candidate timings for each paired trial"></p>',""] : []),
         ...measurementRows(receipt),
         "Base `"+base.slice(0,12)+"`, candidate `"+head.slice(0,12)+"`.",
         ...(ID.test(String(artifact??""))?["",table(["Artifact","Contents"],[[
@@ -72,7 +75,7 @@ function current(p,context,branch) {
         && p.base?.ref === branch && p.base?.repo?.full_name === context.repository && p.head?.repo?.full_name === context.repository;
 }
 async function publish(context,branch,slug,receipt,api,owned,readToken,theme) {
-    if (!receipt || receipt.version !== 1 || !Object.keys(input).every(k => receipt[k] === context[k])
+    if (!receipt || receipt.version !== 1 || context.attempt && receipt.attempt !== context.attempt || !Object.keys(input).every(k => receipt[k] === context[k])
         || !ID.test(context.pr || "") || !/^[a-z0-9][a-z0-9-]*$/i.test(slug || "") || !SHA.test(context.base||"") || !SHA.test(context.head||"") || !ID.test(context.run||"") || !REPO.test(context.repository||""))
         throw Error("Unexpected paired benchmark receipt");
     const base = "/repos/"+context.repository;
@@ -94,6 +97,9 @@ if (require.main === module) {
     const env = process.env;
     const context = Object.fromEntries(Object.entries(input).map(([k,v]) => [k,env[v]]));
     context.artifact=env.BENCHMARK_ARTIFACT;
+    context.image=env.BENCHMARK_IMAGE;
+    context.repositoryId=env.GITHUB_REPOSITORY_ID;
+    context.attempt=env.GITHUB_RUN_ATTEMPT;
     const {api,owned} = require(require("node:path").resolve(".github/components/quality/code-review/summary.cjs"));
     Promise.resolve().then(() => publish(context,env.CI_DEFAULT_BRANCH,env.BENCHMARK_APP,
         JSON.parse(fs.readFileSync("build/pr-benchmark/result.json","utf8")),api,owned,env.GH_READ_TOKEN))
