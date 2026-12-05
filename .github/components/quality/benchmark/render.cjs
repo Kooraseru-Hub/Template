@@ -30,8 +30,8 @@ function option({ result, metricNames, sides }, theme, columns, width) {
                 name: labels[sideIndex], type: "bar", xAxisIndex: index, yAxisIndex: index,
                 barMaxWidth: 48,
                 data: result.trials.map(({ samples }) => samples.find(sample => sample.side === side).metrics[metric]),
-                label: { show: true, position: "top", ...textStyle, fontSize: fontSize - 2,
-                    formatter: "{c}" },
+                label: { show: panelWidth >= 550, position: "top", ...textStyle, fontSize: fontSize - 2,
+                    formatter: ({ value }) => Number(value.toPrecision(3)).toString() },
                 itemStyle: { color, ...(side === "head" && sides.length > 1 ? {
                     decal: { symbol: "rect", dashArrayX: [1, 0], dashArrayY: [2, 4], rotation: 0.65, color: background }
                 } : {}) },
