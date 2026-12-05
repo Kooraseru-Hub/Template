@@ -10,7 +10,7 @@ function validate(spec) {
     const {version, categories, series, panels, seriesColors} = spec ?? {};
     if (version !== 1 || !Array.isArray(categories) || categories.length < 1 || categories.length > 8 ||
         !categories.every(label) || new Set(categories).size !== categories.length ||
-        !Array.isArray(series) || series.length < 2 || series.length > 3 || !series.every(label) ||
+        !Array.isArray(series) || series.length < 2 || series.length > 32 || !series.every(label) ||
         new Set(series).size !== series.length ||
         (seriesColors !== undefined && (!Array.isArray(seriesColors) || seriesColors.length !== series.length ||
             seriesColors.some(color => color !== null && (typeof color !== "string" || !/^#[a-f0-9]{6}$/i.test(color))))) ||
@@ -23,12 +23,60 @@ function validate(spec) {
     return {categories, series, panels, seriesColors};
 }
 
+function seriesPalette(data, theme) {
+    const equation = theme.seriesPalette;
+    const reference = theme.candidate.toLowerCase();
+    const used = new Set([reference]);
+    const colors = [reference, ...data.series.slice(1).map((_, index) => {
+        const preferred = data.seriesColors?.[index + 1]?.toLowerCase();
+        if (!preferred || used.has(preferred)) return null;
+        used.add(preferred);
+        return preferred;
+    })];
+    const {hueStart, hueStep, saturation, lightness} = equation;
+    let offset = 0;
+    return colors.map(color => {
+        if (color) return color;
+        for (; offset < 360; offset++) {
+            const hue = (hueStart + offset * hueStep) % 360;
+            const l = lightness[offset % lightness.length] / 100;
+            const a = (saturation / 100) * Math.min(l, 1 - l);
+            const rgb = [0,8,4].map(n => {
+                const k = (n + hue / 30) % 12;
+                const channel = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+                return Math.round(255 * channel).toString(16).padStart(2, "0");
+            });
+            const generated = "#" + rgb.join("");
+            if (!used.has(generated)) {
+                offset++;
+                used.add(generated);
+                return generated;
+            }
+        }
+        throw Error("Benchmark color equation exhausted");
+    });
+}
+
+function legendHeight(series, width, fontSize) {
+    let rows = 1, rowWidth = 0;
+    for (const name of series) {
+        const item = Math.min(width, 44 + name.length * fontSize * 0.65);
+        if (rowWidth + item > width && rowWidth > 0) {
+            rows++;
+            rowWidth = 0;
+        }
+        rowWidth += item;
+    }
+    return rows * (fontSize + 12) + 24;
+}
+
 function option(data, theme, width) {
     const textStyle = {fontFamily: theme.fontFamily, fontSize: theme.fontSize, color: theme.foreground};
     const chart = {title: [], grid: [], xAxis: [], yAxis: [], series: []};
-    const colors = [theme.candidate, theme.base, theme.threshold];
+    const colors = seriesPalette(data, theme);
+    const above = legendHeight(data.series, width, theme.fontSize);
     data.panels.forEach((panel, i) => {
-        const top = 52 + i * theme.panelHeight;
+        const top = above + i * theme.panelHeight;
         chart.title.push({text: panel.title, left: "center", top, textStyle});
         chart.grid.push({left: 58, right: theme.gap, top: top + 37, height: theme.panelHeight - 104});
         chart.xAxis.push({gridIndex: i, type: "category", data: data.categories,
@@ -39,9 +87,10 @@ function option(data, theme, width) {
         data.series.forEach((name, index) => {
             chart.series.push({type: "bar", name, xAxisIndex: i, yAxisIndex: i, data: panel.values[index],
                 barMaxWidth: 32,
-                itemStyle: {color: data.seriesColors?.[index] ?? colors[index], ...(index ? {decal: {symbol: index === 1 ? "rect" : "circle",
-                    dashArrayX: index === 1 ? [1,0] : [3,3], dashArrayY: [2,4], rotation: 0.65, color: theme.background}} : {})},
-                label: {show: width >= 800, position: "top", color: theme.foreground, fontSize: theme.fontSize - 2,
+                itemStyle: {color: colors[index], ...(index ? {decal: {symbol: index % 2 ? "rect" : "circle",
+                    dashArrayX: index % 2 ? [1,0] : [3,3], dashArrayY: [2,3 + index % 4],
+                    rotation: (index % 5) * Math.PI / 5, color: theme.background}} : {})},
+                label: {show: width >= 800 && data.series.length <= 8, position: "top", color: theme.foreground, fontSize: theme.fontSize - 2,
                     formatter: ({value}) => Number(value.toFixed(2)) + "×"}});
         });
     });
@@ -55,7 +104,8 @@ function render(directory, theme) {
     const input = path.join(directory, "comparison-extra.json");
     if (!fs.existsSync(input)) return "";
     const data = validate(JSON.parse(fs.readFileSync(input,"utf8")));
-    const height = data.panels.length * theme.panelHeight + 45;
+    const panelsHeight = data.panels.length * theme.panelHeight;
+    const height = panelsHeight + legendHeight(data.series, theme.width, theme.fontSize);
     const chart = echarts.init(null, null, {renderer: "svg", ssr: true, width: theme.width, height});
     try {
         chart.setOption(option(data, theme, theme.width));
@@ -70,12 +120,15 @@ function render(directory, theme) {
 (() => {
 const container = document.getElementById("extra-chart");
 const chart = echarts.init(container, null, {renderer: "svg", height: ${height}});
+const seriesPalette = ${seriesPalette.toString()};
+const legendHeight = ${legendHeight.toString()};
 const option = ${option.toString()};
 const data = ${safeJson(data)};
 const theme = ${safeJson(theme)};
 function resize() {
-    chart.resize({width: container.clientWidth});
-    chart.setOption(option(data, theme, container.clientWidth), true);
+    const width = container.clientWidth;
+    chart.resize({width, height: ${panelsHeight} + legendHeight(data.series, width, theme.fontSize)});
+    chart.setOption(option(data, theme, width), true);
 }
 resize();
 window.addEventListener("resize",resize);
@@ -83,4 +136,4 @@ window.addEventListener("resize",resize);
 </script>`;
 }
 
-module.exports = {option, render, validate};
+module.exports = {option, render, validate, seriesPalette};
