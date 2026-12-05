@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const echarts = require("echarts");
 const { read } = require("./result.cjs");
+const extra = require("./render-extra.cjs");
 
 const LABELS = { base: "Base", head: "Candidate" };
 
@@ -77,10 +78,11 @@ p { overflow-wrap: anywhere; }
 <p>${html(result.engine)} · Run ${result.run} · Attempt ${result.attempt}${result.verdict ? " · " + html(result.verdict.state) : ""}</p>
 <p>${html(revision)}</p>
 <p><a href="result.json" download>Raw measurements</a> · <a href="comparison.svg" download>SVG chart</a></p>
+<script src="echarts.min.js"></script>
 <div id="chart"></div>
+${extra.render(directory, theme)}
 <h2>Samples</h2>
 <table><thead><tr><th scope="col">Trial</th><th scope="col">Revision</th>${metricNames.map(name => "<th scope=col>" + html(name) + "</th>").join("")}</tr></thead><tbody>${rows}</tbody></table>
-<script src="echarts.min.js"></script>
 <script>
 const LABELS = ${json(LABELS)};
 const option = ${option.toString()};
