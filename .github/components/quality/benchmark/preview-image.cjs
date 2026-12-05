@@ -12,6 +12,7 @@ const sha = /^[0-9a-f]{40}$/;
 const repo = /^[\w.-]+\/[\w.-]+$/;
 const alias = ({repositoryId, pr}) => "r" + repositoryId + "-bench-pr-" + pr;
 const imagePath = ({head, run, attempt}) => head + "/" + run + "-" + attempt + "/comparison.svg";
+const extraPath = value => value.replace(/\/comparison\.svg$/, "/comparison-extra.svg");
 const title = "<title>PR benchmark chart</title>";
 
 function imageAddress(value, context) {
@@ -27,25 +28,35 @@ function imageAddress(value, context) {
 async function publish(context, directory, deploy, request = fetch) {
     const { repository, pr, head, base, run, attempt } = context;
     read(path.join(directory, "result.json"), { scope: "pr", repository, pr, head, base, run, attempt });
-    const image = fs.readFileSync(path.join(directory, "comparison.svg"), "utf8");
-    if (!image.startsWith("<svg ") || /<(?:script|foreignObject)\b/i.test(image))
-        throw Error("Expected the static ECharts SVG");
+    const primary = imagePath(context);
+    const extra = path.join(directory, "comparison-extra.svg");
+    const images = [[primary, fs.readFileSync(path.join(directory, "comparison.svg"), "utf8")]];
+    if (fs.existsSync(extra)) images.push([extraPath(primary), fs.readFileSync(extra, "utf8")]);
+    for (const [, image] of images) {
+        if (!image.startsWith("<svg ") || /<(?:script|foreignObject|iframe|a|image)\b|\s(?:on[a-z]+|(?:xlink:)?href)\s*=|@import|url\(\s*[^#]/i.test(image))
+            throw Error("Expected the static ECharts SVG");
+    }
     const staging = fs.mkdtempSync(path.join(os.tmpdir(), "benchmark-preview-"));
     try {
-        const relative = imagePath(context);
-        const file = path.join(staging, relative);
-        fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(path.join(staging, "index.html"), "<!doctype html>" + title);
-        fs.writeFileSync(file, image);
-        const url = await deploy(alias(context), staging) + relative;
+        for (const [relative, image] of images) {
+            const file = path.join(staging, relative);
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, image);
+        }
+        const prefix = await deploy(alias(context), staging);
+        const url = prefix + primary;
         if (!imageAddress(url, context)) throw Error("Unexpected benchmark image URL");
         for (let trial = 0; trial < 6; trial++) {
-            const result = await request(url, { redirect: "error", signal: AbortSignal.timeout(5000) }).catch(() => null);
-            if (result?.ok && result.headers.get("content-type")?.startsWith("image/svg+xml") &&
-                await result.text() === image) return url;
+            const matches = await Promise.all(images.map(async ([relative, image]) => {
+                const result = await request(prefix + relative, { redirect: "error", signal: AbortSignal.timeout(5000) }).catch(() => null);
+                return result?.ok && result.headers.get("content-type")?.startsWith("image/svg+xml") &&
+                    await result.text() === image;
+            }));
+            if (matches.every(Boolean)) return url;
             if (trial < 5) await wait(2500);
         }
-        throw Error("The published image did not match the benchmark artifact");
+        throw Error("The published images did not match the benchmark artifact");
     } finally {
         fs.rmSync(staging, { recursive: true, force: true });
     }
@@ -84,6 +95,8 @@ async function main(env = process.env, mode = process.argv[2]) {
     if (pr.state !== "open" || pr.draft || pr.base.sha !== context.base || env.GITHUB_SHA !== context.base) return;
     const url = await publish(context, "build/pr-benchmark", deploy);
     fs.appendFileSync(env.GITHUB_OUTPUT, "image=" + url + "\n");
+    if (fs.existsSync("build/pr-benchmark/comparison-extra.svg"))
+        fs.appendFileSync(env.GITHUB_OUTPUT, "extra_image=" + extraPath(url) + "\n");
 }
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
 module.exports = { imageAddress, publish };
