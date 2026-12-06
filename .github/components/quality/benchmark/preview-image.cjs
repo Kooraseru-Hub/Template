@@ -28,12 +28,23 @@ function imageAddress(value, context) {
 async function publish(context, directory, deploy, request = fetch) {
     const { repository, pr, head, base, run, attempt } = context;
     read(path.join(directory, "result.json"), { scope: "pr", repository, pr, head, base, run, attempt });
+    const images = {"comparison.svg":fs.readFileSync(path.join(directory,"comparison.svg"),"utf8")};
+    const extra = path.join(directory,"comparison-extra.svg");
+    if (fs.existsSync(extra)) images["comparison-extra.svg"]=fs.readFileSync(extra,"utf8");
+    return publishValidated(context,images,deploy,request);
+}
+
+// The caller establishes the receipt and current PR identity before publishing.
+// Only the already-rendered static images enter the Pages deployment.
+async function publishValidated(context, files, deploy, request = fetch) {
     const primary = imagePath(context);
-    const extra = path.join(directory, "comparison-extra.svg");
-    const images = [[primary, fs.readFileSync(path.join(directory, "comparison.svg"), "utf8")]];
-    if (fs.existsSync(extra)) images.push([extraPath(primary), fs.readFileSync(extra, "utf8")]);
+    const permitted = new Map([["comparison.svg",primary],["comparison-extra.svg",extraPath(primary)]]);
+    if (!imageAddress("https://"+alias(context)+".verification.pages.dev/"+context.repository+"/"+primary,context) ||
+        !Object.hasOwn(files,"comparison.svg") || Object.keys(files).some(name=>!permitted.has(name)))
+        throw Error("Unexpected benchmark image inventory");
+    const images=Object.entries(files).map(([name,image])=>[permitted.get(name),image]);
     for (const [, image] of images) {
-        if (!image.startsWith("<svg ") || /<(?:script|foreignObject|iframe|a|image)\b|\s(?:on[a-z]+|(?:xlink:)?href)\s*=|@import|url\(\s*[^#]/i.test(image))
+        if (typeof image !== "string" || Buffer.byteLength(image)>2*1024*1024 || !image.startsWith("<svg ") || /<(?:script|foreignObject|iframe|a|image)\b|\s(?:on[a-z]+|(?:xlink:)?href)\s*=|@import|url\(\s*[^#]/i.test(image))
             throw Error("Expected the static ECharts SVG");
     }
     const staging = fs.mkdtempSync(path.join(os.tmpdir(), "benchmark-preview-"));
@@ -99,4 +110,4 @@ async function main(env = process.env, mode = process.argv[2]) {
         fs.appendFileSync(env.GITHUB_OUTPUT, "extra_image=" + extraPath(url) + "\n");
 }
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { imageAddress, publish };
+module.exports = { imageAddress, publish, publishValidated };
