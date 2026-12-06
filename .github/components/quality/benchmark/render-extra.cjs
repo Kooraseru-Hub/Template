@@ -136,4 +136,21 @@ window.addEventListener("resize",resize);
 </script>`;
 }
 
+if (require.main === module) {
+    const [, , directory, themeFile] = process.argv;
+    const theme = JSON.parse(fs.readFileSync(themeFile,"utf8"));
+    const fragment = render(directory,theme);
+    if (!fragment) throw Error("Expected comparison-extra.json for the standalone chart");
+    fs.copyFileSync(require.resolve("echarts/dist/echarts.min.js"),path.join(directory,"echarts.min.js"));
+    for (const name of ["LICENSE","NOTICE"]) {
+        const file=path.join(path.dirname(require.resolve("echarts/package.json")),name);
+        if (fs.existsSync(file)) fs.copyFileSync(file,path.join(directory,"ECharts-"+name));
+    }
+    const head="<meta charset=utf-8><meta name=viewport content=width=device-width>"+
+        "<title>Benchmark comparisons</title>"+
+        "<style>body{margin:24px auto;width:min(94%,1200px);font:15px system-ui;background:#0d1117;color:#e6edf3}a{color:#58a6ff}</style>"+
+        "<script src=echarts.min.js></script>";
+    fs.writeFileSync(path.join(directory,"report.html"),"<!doctype html><html lang=en>"+head+fragment+"</html>");
+}
+
 module.exports = {option, render, validate, seriesPalette};
