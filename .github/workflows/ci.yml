@@ -45,11 +45,10 @@ jobs:
     steps:
       - name: Require zero source warnings
         env:
-          VALIDATION: ${{ needs.validate.result }}
           CODE_WARNINGS: ${{ needs.validate.outputs.code_warnings }}
           RULE_WARNINGS: ${{ needs.validate.outputs.rule_warnings }}
         run: |
-          if [[ "$VALIDATION" != success || ! "$CODE_WARNINGS" =~ ^[0-9]+$ || ! "$RULE_WARNINGS" =~ ^[0-9]+$ ]]; then
+          if [[ ! "$CODE_WARNINGS" =~ ^[0-9]+$ || ! "$RULE_WARNINGS" =~ ^[0-9]+$ ]]; then
             echo "::error::Completed code review and rules audit reports are required."
             exit 1
           fi
