@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const echarts = require("echarts");
+const {validateScalar, scalarOption, scalarHeight} = require("./scalar.cjs");
 const {validateDistribution, empiricalCdf, distributionOption} = require("./distribution.cjs");
 
 const label = value => typeof value === "string" && /^[\p{L}\p{N} ._:/+×()%–-]{1,45}$/u.test(value);
@@ -143,11 +144,51 @@ update();
 </script>`;
 }
 
+function renderScalar(directory, spec, theme) {
+    const data = validateScalar(spec);
+    const focus = data.panels[0];
+    const chart = echarts.init(null, null, {renderer:"svg",ssr:true,width:theme.width,height:scalarHeight(focus)});
+    try {
+        chart.setOption(scalarOption(data,focus,theme));
+        fs.writeFileSync(path.join(directory,"comparison-extra.svg"),chart.renderToSVGString());
+    } finally {
+        chart.dispose();
+    }
+    return `<h2>Paired workload timings</h2>
+<p>Each library shares a row with its measured reference. <a href="comparison-extra.svg" download>Download focused SVG</a>.</p>
+<label>Operation <select id="scalar-metric"></select></label>
+<label><input type="checkbox" id="scalar-relative"> Relative to paired reference</label>
+<div id="scalar-chart"></div>
+<script>
+(() => {
+const scalarHeight = ${scalarHeight.toString()};
+const scalarOption = ${scalarOption.toString()};
+const data = ${safeJson(data)};
+const theme = ${safeJson(theme)};
+const metric = document.getElementById("scalar-metric");
+const relative = document.getElementById("scalar-relative");
+const container = document.getElementById("scalar-chart");
+const chart = echarts.init(container,null,{renderer:"svg",height:scalarHeight(data.panels[0])});
+for (const [index,panel] of data.panels.entries()) metric.add(new Option(panel.name,String(index)));
+function update() {
+    const panel = data.panels[Number(metric.value)];
+    chart.resize({height:scalarHeight(panel)});
+    chart.setOption(scalarOption(data,panel,theme,relative.checked),true);
+}
+metric.addEventListener("change",update);
+relative.addEventListener("change",update);
+window.addEventListener("resize",()=>chart.resize());
+update();
+})();
+</script>`;
+}
+
 function render(directory, theme) {
     const input = path.join(directory, "comparison-extra.json");
     if (!fs.existsSync(input)) return "";
     const spec = JSON.parse(fs.readFileSync(input,"utf8"));
     if (spec?.version === 2) return renderDistribution(directory, spec, theme);
+    if (spec?.version === 3) return renderScalar(directory, spec, theme);
     const data = validate(spec);
     const panelsHeight = data.panels.length * theme.panelHeight;
     const height = panelsHeight + legendHeight(data.series, theme.width, theme.fontSize);
