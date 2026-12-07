@@ -103,7 +103,10 @@ async function main(env = process.env, mode = process.argv[2]) {
             await deploy(alias(context), undefined, true);
         return;
     }
-    if (pr.state !== "open" || pr.draft || pr.base.sha !== context.base || env.GITHUB_SHA !== context.base) return;
+    if (pr.state !== "open" || pr.draft || env.GITHUB_SHA !== context.base) return;
+    const ref = JSON.parse(execFileSync("gh", ["api", "repos/" + context.repository + "/git/ref/heads/" +
+        encodeURIComponent(env.CI_DEFAULT_BRANCH)], { encoding: "utf8" }));
+    if (ref?.object?.sha !== context.base) return;
     const url = await publish(context, "build/pr-benchmark", deploy);
     fs.appendFileSync(env.GITHUB_OUTPUT, "image=" + url + "\n");
     if (fs.existsSync("build/pr-benchmark/comparison-extra.svg"))
