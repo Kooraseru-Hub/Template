@@ -27,6 +27,7 @@ function ReleaseAssets.Stage(patterns: Json.Value, directory: string, commit: st
 	local names: { [string]: boolean } = {}
 	local checkedBuildCommit = false
 
+	--- Write or copy one asset and record the checksum of the staged bytes.
 	local function stage(path: string, contents: string?)
 		if sources[path] then
 			return
@@ -39,11 +40,13 @@ function ReleaseAssets.Stage(patterns: Json.Value, directory: string, commit: st
 		names[name:lower()] = true
 		Fs.createDirectory(directory, { makeParents = true })
 		local destination = `{directory}/{name}`
+
 		if contents then
 			Fs.writeStringToFile(destination, contents)
 		else
 			Fs.copy(path, destination)
 		end
+
 		table.insert(assets, { name = name, path = destination, digest = "sha256:" .. Hash.sha256(Fs.readFileToString(destination)) })
 	end
 
@@ -81,9 +84,11 @@ function ReleaseAssets.Stage(patterns: Json.Value, directory: string, commit: st
 			stage(pattern, content.stdout)
 			continue
 		end
+
 		if pattern:sub(1, 6) ~= "build/" then
 			error("release.assets must select a ModuleScript under source/ or a glob under build/", 0)
 		end
+
 		if not checkedBuildCommit then
 			local head = Process.run({ "git", "rev-parse", "HEAD" })
 			if not head.ok or head.stdout:gsub("%s+$", "") ~= commit then
@@ -91,6 +96,7 @@ function ReleaseAssets.Stage(patterns: Json.Value, directory: string, commit: st
 			end
 			checkedBuildCommit = true
 		end
+
 		if Glob.Overlaps(pattern, "build/github/**") then
 			error("Release assets must select build deliverables outside generated repository content", 0)
 		end
