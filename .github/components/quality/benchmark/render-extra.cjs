@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const echarts = require("echarts");
+const {validateDistribution, empiricalCdf, distributionOption} = require("./distribution.cjs");
 
 const label = value => typeof value === "string" && /^[\p{L}\p{N} ._:/+×()%–-]{1,45}$/u.test(value);
 
@@ -100,10 +101,54 @@ function option(data, theme, width) {
 
 const safeJson = value => JSON.stringify(value).replaceAll("<", "\\u003c");
 
+function renderDistribution(directory, spec, theme) {
+    const data = validateDistribution(spec);
+    const colors = seriesPalette({series: data.series.map(row => row.name)}, theme);
+    const height = Math.max(theme.panelHeight, 360);
+    const chart = echarts.init(null, null, {renderer: "svg", ssr: true, width: theme.width, height});
+    try {
+        chart.setOption(distributionOption(data, theme, colors, {staticPreview: true}));
+        fs.writeFileSync(path.join(directory, "comparison-extra.svg"), chart.renderToSVGString());
+    } finally {
+        chart.dispose();
+    }
+    return `<h2>Empirical cumulative distribution</h2>
+<p>Each step shows the fraction of observations at or below that value. Select series in the legend. <a href="comparison-extra.svg" download>Download focused SVG</a>.</p>
+<label>Units <select id="distribution-units"><option value="absolute">Absolute</option><option value="relative">Relative to baseline median</option></select></label>
+<label>Baseline <select id="distribution-baseline"></select></label>
+<label><input type="checkbox" id="distribution-log"> Logarithmic axis</label>
+<div id="distribution-chart" style="height:${height + 70}px"></div>
+<script>
+(() => {
+const empiricalCdf = ${empiricalCdf.toString()};
+const distributionOption = ${distributionOption.toString()};
+const data = ${safeJson(data)};
+const theme = ${safeJson(theme)};
+const colors = ${safeJson(colors)};
+const units = document.getElementById("distribution-units");
+const baseline = document.getElementById("distribution-baseline");
+const log = document.getElementById("distribution-log");
+const chart = echarts.init(document.getElementById("distribution-chart"), null, {renderer: "svg"});
+for (const row of data.series) baseline.add(new Option(row.name, row.name));
+baseline.value = data.baseline;
+function update() {
+    const relative = units.value === "relative";
+    baseline.disabled = !relative;
+    chart.setOption(distributionOption(data, theme, colors, {relative, log: log.checked, baseline: baseline.value}));
+}
+for (const control of [units, baseline, log]) control.addEventListener("change", update);
+window.addEventListener("resize", () => chart.resize());
+update();
+})();
+</script>`;
+}
+
 function render(directory, theme) {
     const input = path.join(directory, "comparison-extra.json");
     if (!fs.existsSync(input)) return "";
-    const data = validate(JSON.parse(fs.readFileSync(input,"utf8")));
+    const spec = JSON.parse(fs.readFileSync(input,"utf8"));
+    if (spec?.version === 2) return renderDistribution(directory, spec, theme);
+    const data = validate(spec);
     const panelsHeight = data.panels.length * theme.panelHeight;
     const height = panelsHeight + legendHeight(data.series, theme.width, theme.fontSize);
     const chart = echarts.init(null, null, {renderer: "svg", ssr: true, width: theme.width, height});
