@@ -70,8 +70,8 @@ function section({head,base,run,repository,repositoryId,pr,attempt,receipt,theme
     ].join("\n");
 }
 function decorate(body,context) { return insert(body,section(context)); }
-function current(p,context,branch) {
-    return p?.state === "open" && p.base?.sha === context.base && p.head?.sha === context.head
+function current(p,ref,context,branch) {
+    return p?.state === "open" && p.draft === false && ref?.object?.sha === context.base && p.head?.sha === context.head
         && p.base?.ref === branch && p.base?.repo?.full_name === context.repository && p.head?.repo?.full_name === context.repository;
 }
 async function publish(context,branch,slug,receipt,api,owned,readToken,theme) {
@@ -79,7 +79,11 @@ async function publish(context,branch,slug,receipt,api,owned,readToken,theme) {
         || !ID.test(context.pr || "") || !/^[a-z0-9][a-z0-9-]*$/i.test(slug || "") || !SHA.test(context.base||"") || !SHA.test(context.head||"") || !ID.test(context.run||"") || !REPO.test(context.repository||""))
         throw Error("Unexpected paired benchmark receipt");
     const base = "/repos/"+context.repository;
-    const isCurrent = async () => current(await api("GET",base+"/pulls/"+context.pr,undefined,false,readToken),context,branch);
+    const isCurrent = async () => {
+        const pull = await api("GET",base+"/pulls/"+context.pr,undefined,false,readToken);
+        const ref = await api("GET",base+"/git/ref/heads/"+encodeURIComponent(branch),undefined,false,readToken);
+        return current(pull,ref,context,branch);
+    };
     if (!await isCurrent()) throw Error("Benchmark pair is no longer current");
     const comments = await api("GET",base+"/issues/"+context.pr+"/comments?per_page=100",undefined,true,readToken);
     const revision = "/"+context.repository+"/commit/"+context.head+")";
