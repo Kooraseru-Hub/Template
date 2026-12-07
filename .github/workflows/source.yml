@@ -45,8 +45,8 @@ jobs:
           }
   shared-app:
     name: verify shared credentials
-    needs: required
-    if: github.ref_name == github.event.repository.default_branch
+    needs: [required, destinations]
+    if: github.ref_name == github.event.repository.default_branch && needs.destinations.outputs.previews == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -108,6 +108,7 @@ jobs:
       contents: read
     outputs:
       targets: ${{ steps.plan.outputs.targets }}
+      previews: ${{ steps.plan.outputs.previews }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -118,7 +119,7 @@ jobs:
   publish:
     name: Publish accepted source
     needs: [required, shared-app, destinations]
-    if: github.ref_name == github.event.repository.default_branch
+    if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && needs.required.result == 'success' && needs.destinations.result == 'success' && needs.destinations.outputs.targets != '[]' && (needs.shared-app.result == 'success' || (needs.destinations.outputs.previews == 'false' && needs.shared-app.result == 'skipped')) }}
     uses: ./.github/workflows/github.yml
     permissions:
       contents: write

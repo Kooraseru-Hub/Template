@@ -24,3 +24,11 @@ shared = true
 pull_requests = true
 branches = true
 retention_days = 14
+
+# Build and test capabilities default to true for existing projects.
+# Disable only the capabilities the project does not use.
+[ci.capabilities]
+tests = true
+documentation = true
+branches = true
+releases = true

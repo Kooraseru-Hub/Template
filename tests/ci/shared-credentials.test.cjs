@@ -2,6 +2,34 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const root=path.resolve(__dirname,"../..");
 const workflow=name=>fs.readFileSync(path.join(root,".github/workflows",name+".yml"),"utf8");
+test("the publication planner handles release-only, documentation-only and no-publication consumers",t=>{
+ const os=require("node:os"), {spawnSync}=require("node:child_process");
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),"ci-capabilities-"));
+ t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ fs.mkdirSync(path.join(directory,"config"));
+ const destination=path.join(directory,"output");
+ const run=(targets,flags,preview=false)=>{
+  fs.writeFileSync(destination,"");
+  fs.writeFileSync(path.join(directory,"config/targets.toml"),
+   "[github.source_publication]\ntargets = "+JSON.stringify(targets)+"\n[github.previews]\nenabled = "+preview+
+   "\n[ci.capabilities]\n"+Object.entries(flags).map(([key,value])=>key+" = "+value).join("\n"));
+  return spawnSync("python3",[path.join(root,".github/components/distribution/source-targets.py")],
+   {cwd:directory,env:{...process.env,GITHUB_OUTPUT:destination},encoding:"utf8"});
+ };
+ for(const [targets,flags] of [
+  [["releases"],{documentation:false,branches:false,tests:false}],
+  [["pages"],{releases:false,branches:false,tests:false}],
+  [[],{releases:false,documentation:false,branches:false}],
+ ]){
+  const process=run(targets,flags);
+  assert.equal(process.status,0,process.stderr);
+  const output=fs.readFileSync(destination,"utf8");
+  assert.ok(output.includes("targets="+JSON.stringify(targets)+"\n"));
+  for(const [name,value] of Object.entries(flags))assert.ok(output.includes(name+"="+value+"\n"));
+ }
+ assert.match(run(["pages"],{documentation:false}).stderr,/requires ci\.capabilities\.documentation/);
+ assert.match(run([],{documentation:false},true).stderr,/previews require ci\.capabilities\.documentation/);
+});
 test("all Cloudflare preview transports use the shared secret without changing the internal environment contract",()=>{
  for(const name of ["review","preview"]){
   const source=workflow(name);
@@ -12,8 +40,9 @@ test("all Cloudflare preview transports use the shared secret without changing t
 });
 test("the PR build does not receive publication credentials and only trusted default-branch CI verifies the App",()=>{
  const review=workflow("review");
- const job=workflow("source").split("\n  shared-app:\n")[1].split("\n  report:\n")[0];
- for(const condition of ["needs: required"])assert.ok(job.includes(condition));
+ const job=workflow("source").split("\n  shared-app:\n")[1].split("\n  destinations:\n")[0];
+ assert.match(job,/needs: \[required, destinations\]/);
+ assert.match(job,/needs\.destinations\.outputs\.previews == 'true'/);
  assert.match(job,/uses: actions\/create-github-app-token@[a-f0-9]{40}/);
  assert.match(job,/private-key: \$\{\{ secrets\.APP_PRIVATE_KEY \}\}/);
  assert.match(job,/permission-metadata: read/);
