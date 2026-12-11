@@ -88,54 +88,10 @@ jobs:
         with:
           node-version: '24'
       - name: load shared reporting package
-        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: render execution report
         env:
           REPORT_RESULTS: ${{ toJSON(needs) }}
           REPORT_CONFIG: config/reports/ci.json
           GH_TOKEN: ${{ github.token }}
         run: node .github/components/quality/reporting/execution.cjs
-  regenerate-cleanup-locks:
-    name: Generate cleanup locks (temporary read-only job)
-    if: github.event.action != 'closed'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - repository: Template
-            revision: 6fc4140b0ca096be823940ce95452c1ea1dbb793
-          - repository: Roblox-Scaffold
-            revision: 84ccceb97a06abb58ab7d96e1741e5be4b920957
-          - repository: Registry
-            revision: c166f6d5579f2636506da2c21407abee1986b077
-          - repository: Networker
-            revision: e7a082c09f1213e8aa02c20c92e5478f60bf8231
-          - repository: Lekt
-            revision: 2888d18c38dc120cbac909f395267426aab716f4
-    steps:
-      - name: Generate and verify exact candidate dependency lock
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ matrix.repository }}
-          REVISION: ${{ matrix.revision }}
-        run: |
-          set -euo pipefail
-          lock="$RUNNER_TEMP/actions-lock"
-          curl --fail --silent --show-error --location --max-time 90 https://github.com/github/gh-actions-lock/releases/download/v0.5.1/linux-amd64 -o "$lock"
-          printf '%s  %s\n' '94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a' "$lock" | sha256sum --check
-          chmod +x "$lock"
-          work="$RUNNER_TEMP/lock-input"
-          git init --quiet "$work"
-          git -C "$work" fetch --quiet --no-tags --depth=1 "https://github.com/Kooraseru-Hub/$REPOSITORY.git" "$REVISION"
-          git -C "$work" checkout --quiet --detach FETCH_HEAD
-          test "$(git -C "$work" rev-parse HEAD)" = "$REVISION"
-          cd "$work"
-          "$lock" --no-narrow
-          "$lock" --verify-local
-          "$lock" --verify --no-narrow
-          git diff --quiet -- . ':(exclude).github/workflows/actions.lock'
-          sed "s/^/GENERATED_LOCK|$REPOSITORY|/" .github/workflows/actions.lock
