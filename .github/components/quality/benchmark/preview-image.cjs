@@ -84,7 +84,7 @@ async function main(env = process.env, mode = process.argv[2]) {
     const pr = JSON.parse(execFileSync("gh", ["api", "repos/" + context.repository + "/pulls/" + context.pr], { encoding: "utf8" }));
     if (pr.head.sha !== context.head || pr.head.repo?.full_name !== context.repository ||
         pr.base.repo?.full_name !== context.repository || pr.base.ref !== env.CI_DEFAULT_BRANCH) return;
-    const dir = path.resolve("build/ci-packages/packages/documentation");
+    const dir = path.resolve("dependencies/managed/packages/ci-packages/documentation");
     const { settings } = require(path.join(dir, "config.cjs"));
     const { cloudflareDeploy, verifyProjectHost } = require(path.join(dir, "publish.cjs"));
     const config = settings("config/benchmark-previews.toml", env);

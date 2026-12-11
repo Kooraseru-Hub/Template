@@ -22,7 +22,7 @@ async function main(env) {
     const directory = "build/source-benchmark";
     const context = { head: env.GITHUB_SHA, run: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT,
         repository: env.GITHUB_REPOSITORY };
-    const storage = require(path.resolve("build/ci-packages/packages/storage/storage.cjs"));
+    const storage = require(path.resolve("dependencies/managed/packages/ci-packages/storage/storage.cjs"));
     const config = await storage.load(context.repository);
     const result = await storage.withDrive(config, context.repository, store => persist(store, directory, context), env);
     if (env.GITHUB_EVENT_NAME === "push" && context.attempt === "1") {
