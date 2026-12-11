@@ -20,7 +20,7 @@ function hosts(root = ROOT) {
     if (!fs.existsSync(contract) || !fs.existsSync(initializer) || !fs.lstatSync(contract).isFile() || !fs.lstatSync(initializer).isFile())
       throw new Error("Incomplete host contract: " + entry.name);
     const source = fs.readFileSync(contract, "utf8");
-    if (!source.includes('build/artifacts/application/' + entry.name + '.exe'))
+    if (!fs.existsSync(path.join(base, "ci.json")) && !source.includes('build/artifacts/application/' + entry.name + '.exe'))
       throw new Error("Unexpected host artifact: " + entry.name);
     found.push(entry.name);
   }
@@ -41,7 +41,9 @@ function nativeTest(root, target) {
 }
 
 function matrix(root=ROOT) {
+  const declared = new Map(require("./native-contract.cjs").matrix(root).map(host => [host.id, host]));
   return hosts(root).map(id=>{
+    if (declared.has(id)) return declared.get(id);
     const {runner,expected}=nativeTest(root,id);
     return {id,runner,file:id+".exe",expected:["Hello from the shared C application!",expected]};
   });
