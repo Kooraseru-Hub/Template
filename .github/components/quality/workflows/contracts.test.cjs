@@ -20,10 +20,11 @@ test("missing and cyclic dependencies fail preflight",()=>{
 });
 
 test("managed runtime sources reject independently pinned first-party checkouts",()=>{
- const manifest={dependencies:{"tools.ciPackages":{provider:"git-source"}}};
+ const manifest={dependencies:{"tools.ciPackages":{provider:"git-source",options:{commit:sha}}}};
  const check=steps=>validateManagedSources({[f]:{jobs:{build:{steps}}}},manifest);
  assert.throws(()=>check([{with:{repository:"Kooraseru-Hub/CI-Packages",ref:sha}}]),/tools.ciPackages/);
  assert.throws(()=>check([{with:{repository:"Kooraseru-Hub/Template",ref:sha}}]),/unmanaged first-party/);
  assert.throws(()=>check([{run:"curl https://raw.githubusercontent.com/Kooraseru-Hub/.github/"+sha+"/config/benchmark-theme.json"}]),/tools.benchmarkTheme/);
+ assert.throws(()=>check([{uses:"Kooraseru-Hub/CI-Packages/packages/releases/verify@"+"b".repeat(40)}]),/revision differs/);
  assert.doesNotThrow(()=>check([{with:{repository:"Kooraseru-Hub/Template",ref:"${{ inputs.component_ref }}"}},{uses:"Kooraseru-Hub/CI-Packages/packages/releases/verify@"+sha}]));
 });

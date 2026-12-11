@@ -56,6 +56,9 @@ function validateManagedSources(workflows,manifest){
  if(!manifest.dependencies?.["tools.ciPackages"])return;
  const errors=[];
  for(const [file,w] of Object.entries(workflows))for(const job of Object.values(w.jobs||{}))for(const step of job.steps||[]){
+  const action=/^Kooraseru-Hub\/CI-Packages\/[^@]+@([a-f0-9]{40})$/i.exec(step.uses||"");
+  if(action&&action[1]!==manifest.dependencies["tools.ciPackages"].options?.commit)
+   errors.push(file+": CI-Packages action revision differs from tools.ciPackages");
   const repository=String(step.with?.repository||"").toLowerCase();
   if(repository==="kooraseru-hub/ci-packages")errors.push(file+": runtime CI-Packages checkout must use tools.ciPackages");
   if(/^kooraseru-hub\/(template|\.github)$/.test(repository)&&/^[a-f0-9]{40}$/i.test(String(step.with?.ref||"")))
