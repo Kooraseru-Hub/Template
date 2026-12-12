@@ -33,3 +33,23 @@ test("a new host identity is discovered without editing the workflow; malformed 
  write("source/hosts/new-target/host.toml",'artifacts = ["build/artifacts/application/new-target.exe"]\ntest_runner = "invalid"\ntest_expected = "new test"\n');
  assert.throws(()=>matrix(root),/Invalid native test runner/);
 });
+
+test("native command host coexists with existing Docker cross-build contracts", t => {
+  const { root, write } = fixture(t);
+  write("source/hosts/legacy/host.toml", 'artifacts = ["build/artifacts/application/legacy.exe"]\ntest_runner = "windows-latest"\ntest_expected = "legacy"\n');
+  write("source/hosts/legacy/init.luau", "return {}");
+  write("source/hosts/native/host.toml", 'architecture = "x86_64"\nartifacts = ["build/artifacts/application/native.tar"]\n');
+  write("source/hosts/native/init.luau", "return {}");
+  write("source/hosts/native/policy.toml", 'runner = "ubuntu-latest"\n');
+  write("source/hosts/native/ci.json", JSON.stringify({
+    version: 1, policy: "source/hosts/native/policy.toml", target: "native-x86_64",
+    benchmark: false, prepare: ["node", "-v"], build: ["node", "-v"], test: ["node", "-v"],
+  }));
+  const entries = matrix(root);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].file, "legacy.exe");
+  assert.equal(entries[1].mode, "native");
+  assert.equal(entries[1].runner, "ubuntu-latest");
+  assert.equal(entries[1].file, "native.tar");
+  assert.equal(entries[1].cache_key, "");
+});

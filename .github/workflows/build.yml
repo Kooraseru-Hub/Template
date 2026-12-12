@@ -33,6 +33,9 @@ jobs:
       - id: hosts
         run: |
           set -euo pipefail
+          if compgen -G 'source/hosts/*/ci.json' > /dev/null; then
+            node dependencies/packages/core/dependencyLoader/index.ts --only tools.nativeCi >&2
+          fi
           hosts="$(node .github/components/quality/workflows/hosts.cjs)"
           has_hosts="$(jq 'length > 0' <<< "$hosts")"
           if [[ "$has_hosts" == false ]]; then
@@ -46,8 +49,8 @@ jobs:
       fail-fast: false
       matrix:
         host: ${{ fromJSON(needs.matrix.outputs.hosts) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    runs-on: ${{ matrix.host.mode == 'native' && (matrix.host.runner_variable != '' && vars[matrix.host.runner_variable] || matrix.host.runner) || 'ubuntu-latest' }}
+    timeout-minutes: 120
     steps:
       - name: confirm no native host is configured
         if: matrix.host.id == 'hostless'
@@ -62,17 +65,54 @@ jobs:
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
-        if: matrix.host.id != 'hostless'
+        if: matrix.host.id != 'hostless' && matrix.host.mode != 'native'
       - name: build host
-        if: matrix.host.id != 'hostless'
+        if: matrix.host.id != 'hostless' && matrix.host.mode != 'native'
         env:
           CI_HOST_TARGET: ${{ matrix.host.id }}
         run: dependencies/managed/bin/lute/lute run .github/components/source/build/run.luau
+      - name: Load native compilation primitives
+        if: matrix.host.mode == 'native'
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.nativeCi
+      - name: Prepare declared native host
+        if: matrix.host.mode == 'native'
+        env:
+          CI_HOST_TARGET: ${{ matrix.host.id }}
+        run: node .github/components/quality/workflows/native-host.cjs prepare
+      - name: Restore native compilation cache
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: native-cache
+        with:
+          path: ${{ matrix.host.cache_paths }}
+          key: native-v2-${{ matrix.host.id }}-${{ matrix.host.cache_key }}-${{ env.NATIVE_RUNNER_IMAGE }}-${{ github.sha }}
+          restore-keys: |
+            native-v2-${{ matrix.host.id }}-${{ matrix.host.cache_key }}-${{ env.NATIVE_RUNNER_IMAGE }}-
+      - name: Build declared native host
+        if: matrix.host.mode == 'native'
+        env:
+          CI_HOST_TARGET: ${{ matrix.host.id }}
+          CI_NATIVE_CACHE_HIT: ${{ steps.native-cache.outputs.cache-hit }}
+          CI_NATIVE_CACHE_MATCHED_KEY: ${{ steps.native-cache.outputs.cache-matched-key }}
+        run: node .github/components/quality/workflows/native-host.cjs build
+      - name: Save native compilation cache
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ matrix.host.cache_paths }}
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
+      - name: Upload native compilation diagnostics
+        if: ${{ !cancelled() && matrix.host.mode == 'native' && matrix.host.diagnostics != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-diagnostics-${{ matrix.host.id }}
+          path: ${{ matrix.host.diagnostics }}
+          if-no-files-found: warn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: matrix.host.id != 'hostless'
         with:
           name: application-${{ matrix.host.id }}
-          path: build/artifacts/application/${{ matrix.host.file }}
+          path: ${{ matrix.host.artifact || format('build/artifacts/application/{0}', matrix.host.file) }}
           if-no-files-found: error
   test:
     name: test (${{ matrix.host.id }})
@@ -82,39 +122,39 @@ jobs:
       fail-fast: false
       matrix:
         host: ${{ fromJSON(needs.matrix.outputs.hosts) }}
-    runs-on: ${{ matrix.host.runner }}
-    timeout-minutes: 10
+    runs-on: ${{ matrix.host.mode == 'native' && (matrix.host.runner_variable != '' && vars[matrix.host.runner_variable] || matrix.host.runner) || matrix.host.runner }}
+    timeout-minutes: 30
     steps:
       - name: confirm no native host is configured
         if: matrix.host.id == 'hostless'
         run: echo 'Not applicable - no native host configured'
       # Artifact uploads can take a few seconds to become visible to another runner.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: matrix.host.id != 'hostless'
+        if: matrix.host.id != 'hostless' && matrix.host.mode != 'native'
         id: download
         continue-on-error: true
         with:
           name: application-${{ matrix.host.id }}
       - name: wait for artifact availability
-        if: matrix.host.id != 'hostless' && (steps.download.outcome == 'failure')
+        if: matrix.host.id != 'hostless' && matrix.host.mode != 'native' && (steps.download.outcome == 'failure')
         shell: pwsh
         run: Start-Sleep -Seconds 10
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         id: retry
-        if: matrix.host.id != 'hostless' && (steps.download.outcome == 'failure')
+        if: matrix.host.id != 'hostless' && matrix.host.mode != 'native' && (steps.download.outcome == 'failure')
         continue-on-error: true
         with:
           name: application-${{ matrix.host.id }}
       - name: wait for artifact availability (final attempt)
-        if: matrix.host.id != 'hostless' && (steps.retry.outcome == 'failure')
+        if: matrix.host.id != 'hostless' && matrix.host.mode != 'native' && (steps.retry.outcome == 'failure')
         shell: pwsh
         run: Start-Sleep -Seconds 20
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: matrix.host.id != 'hostless' && (steps.retry.outcome == 'failure')
+        if: matrix.host.id != 'hostless' && matrix.host.mode != 'native' && (steps.retry.outcome == 'failure')
         with:
           name: application-${{ matrix.host.id }}
       - name: run native executable
-        if: matrix.host.id != 'hostless'
+        if: matrix.host.id != 'hostless' && matrix.host.mode != 'native'
         shell: pwsh
         env:
           HOST_FILE: ${{ matrix.host.file }}
@@ -124,6 +164,39 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Executable failed" }
           $expected = @($env:EXPECTED | ConvertFrom-Json)
           if (($actual -join "`n") -cne ($expected -join "`n")) { throw "Unexpected output: $actual" }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.host.mode == 'native'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: matrix.host.mode == 'native'
+        with:
+          node-version: '24'
+          architecture: ${{ matrix.host.node_arch }}
+      - name: Load native compilation primitives
+        if: matrix.host.mode == 'native'
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.nativeCi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: matrix.host.mode == 'native'
+        with:
+          name: application-${{ matrix.host.id }}
+          path: build/downloaded-native
+      - name: Verify declared native artifact
+        if: matrix.host.mode == 'native'
+        env:
+          CI_HOST_TARGET: ${{ matrix.host.id }}
+          CI_HOST_RUNNER_OVERRIDE: ${{ matrix.host.runner_variable != '' && vars[matrix.host.runner_variable] || '' }}
+        run: node .github/components/quality/workflows/native-host.cjs test
+      - name: Render declared native measurements
+        if: matrix.host.mode == 'native' && matrix.host.benchmark
+        shell: bash
+        run: bash .github/components/quality/benchmark/render.sh build/native-benchmark full
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.host.mode == 'native' && matrix.host.benchmark
+        with:
+          name: benchmark-${{ matrix.host.id }}
+          path: build/native-benchmark/
+          if-no-files-found: error
   documentation:
     name: documentation
     needs: matrix
