@@ -6,7 +6,7 @@ on:
       target:
         description: Operation to run
         type: choice
-        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback, pr-benchmark]
+        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback, pr-benchmark, pr-benchmark-candidate]
         default: rehearse
       revision:
         description: Exact source SHA for publication or maintenance, or exact PR head for benchmarking
@@ -33,7 +33,7 @@ on:
         description: Branch name for preview or retirement
         type: string
       ci_run:
-        description: Completed PR run ID for feedback recovery
+        description: Completed exact-head PR CI run ID for feedback recovery or candidate benchmark admission
         type: string
 permissions: {}
 jobs:
@@ -96,7 +96,7 @@ jobs:
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
   benchmark-access:
     name: Benchmark Access
-    if: inputs.target == 'pr-benchmark'
+    if: inputs.target == 'pr-benchmark' || inputs.target == 'pr-benchmark-candidate'
     uses: ./.github/workflows/benchmark-access.yml
     permissions:
       actions: read
@@ -105,3 +105,5 @@ jobs:
     with:
       pr: ${{ format('{0}', inputs.pr) }}
       head: ${{ inputs.revision }}
+      ci_run: ${{ inputs.ci_run }}
+      mode: ${{ inputs.target == 'pr-benchmark-candidate' && 'reviewed-candidate' || 'standard' }}

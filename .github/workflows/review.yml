@@ -2,8 +2,10 @@ name: PR Follow-up
 run-name: "PR feedback · ${{ github.event.workflow_run.display_title || format('PR #{0}', inputs.pr) }}"
 on:
   workflow_run:
-    workflows: [CI, PR-Update, Pull Request]
-    types: [in_progress, completed]
+    workflows: [Pull Request]
+    # in_progress can be delivered repeatedly during one CI run. Only request
+    # and completion are lifecycle boundaries; reruns still deliver completion.
+    types: [requested, completed]
   workflow_call:
     inputs:
       pr:
@@ -20,6 +22,11 @@ on:
       CLOUDFLARE_PAGES_API_TOKEN:
         required: false
 permissions: {}
+# Use the default single pending slot to coalesce duplicate deliveries for the
+# same CI attempt and phase. Never interrupt a running publication or recovery.
+concurrency:
+  group: pr-feedback-${{ github.event_name == 'workflow_run' && format('{0}-{1}-{2}', github.event.workflow_run.id, github.event.workflow_run.run_attempt, github.event.action) || format('manual-{0}', github.run_id) }}
+  cancel-in-progress: false
 env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
