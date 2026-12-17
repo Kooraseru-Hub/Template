@@ -58,6 +58,9 @@ test("feedback subscribes only to lifecycle boundaries, scoped to the exact CI w
   assert.match(source, /types: \[requested, completed\]/);
   assert.doesNotMatch(source, /types:.*in_progress/);
   assert.match(source, /group: pr-feedback-.*workflow_run\.id.*workflow_run\.run_attempt.*github\.event\.action/);
+  const intake = source.split("\nconcurrency:\n")[1].split("\nenv:")[0];
+  assert.match(intake, /cancel-in-progress: false/);
+  assert.doesNotMatch(intake, /queue: max/);
 });
 
 test("repeated progress notifications cannot resolve feedback or call the API", () => {
