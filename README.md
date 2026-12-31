@@ -82,3 +82,15 @@ Template now lives at `Kooraseru-Hub/Template`. The automatic same-repository PR
 The preview publisher reads organization secret `CLOUDFLARE_PAGES_API_TOKEN` and variable `CLOUDFLARE_ACCOUNT_ID` in its credential-bearing step. The internal Wrangler variable remains `CLOUDFLARE_API_TOKEN`. Give the token access to the intended Pages account. The organization App uses `APP_ID` and `APP_PRIVATE_KEY` through the official pinned `actions/create-github-app-token` action. After successful default-branch CI, a separate trusted job verifies the repository-scoped metadata-only installation token; the official action automatically revokes it at job completion. Inline code reviews use their own repository-scoped App token (Actions read, Contents read, Pull requests write) and recognize the authenticated App slug as well as legacy review threads. PR summaries and preview lifecycle comments intentionally retain `github.token` until the shared preview publisher's ownership handling is migrated together. No App credentials are injected into PR builds. These checks do not configure or delete remote credentials, and do not change live release publication policy.
 
 The same trusted credential check verifies the configured Cloudflare project's public hostname using the new organization token. This is read-only; actual deployment and retirement are exercised by the next same-repo PR lifecycle.
+
+Repositories can place GitHub infrastructure records under `.github/config/`.
+The existing root `config/` layout remains supported for legacy consumers.
+Use one layout for all recognized GitHub records in a checkout. Editor-specific
+data belongs under `.vscode/config/`. Project-owned configuration and custom
+Luau editor shims are excluded from template update patches.
+
+For a new layout, colocate Pages `main.schema.json` and
+`navigation.schema.json` with their records. Keep the common Roblox schema
+under `publishing/roblox/` and the related DevForum topic and seed schemas
+under `publishing/devforum/schemas/`. Reference the appropriate schema with
+a relative `$schema` path and retain each contract's declared dialect.

@@ -2,6 +2,7 @@
 // Discover native host tests from tracked host contracts.
 const fs = require("node:fs");
 const path = require("node:path");
+const {layout}=require("../../../../dependencies/packages/core/hostRunner/layout.cjs");
 const ROOT = path.resolve(__dirname, "../../../..");
 const VALID = /^[a-z][a-z0-9-]*$/;
 
@@ -41,7 +42,9 @@ function nativeTest(root, target) {
 }
 
 function matrix(root=ROOT) {
-  const declared = new Map(require("./native-contract.cjs").matrix(root).map(host => [host.id, host]));
+  const native = require("./native-contract.cjs").matrix(root);
+  if (layout(root) === "canonical") return native;
+  const declared = new Map(native.map(host => [host.id, host]));
   return hosts(root).map(id=>{
     if (declared.has(id)) return declared.get(id);
     const {runner,expected}=nativeTest(root,id);
