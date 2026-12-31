@@ -1,3 +1,4 @@
+-- .github/components/quality/setup/configPath.luau
 --!strict
 
 const Process = require("@lute/process")

@@ -19,6 +19,7 @@ if layout.stdout:match("^canonical") then
 	if not result.ok then error(result.stderr, 0) end
 	const rows = Json.decode(result.stdout)
 	if type(rows) ~= "table" then error("Invalid product target matrix", 0) end
+
 	for _, value in rows do
 		const row = Json.record(value)
 		if row.id ~= selected and row.target ~= selected then continue end
@@ -29,6 +30,7 @@ if layout.stdout:match("^canonical") then
 		print(artifact)
 		return
 	end
+
 	error(`Unknown native shipping target {selected}`, 0)
 end
 

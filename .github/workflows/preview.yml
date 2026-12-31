@@ -47,7 +47,7 @@ jobs:
           set -e
           target="$(node .github/components/quality/setup/config-path.cjs targets.toml)"
           printf 'path=%s\n' "$target" >> "$GITHUB_OUTPUT"
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@4a5674cfea158bc8a614b517fa7d17f4a442e73c
         id: target
         with:
           mode: manual-resolve
@@ -123,7 +123,7 @@ jobs:
           set -e
           target="$(node .github/components/quality/setup/config-path.cjs targets.toml)"
           printf 'path=%s\n' "$target" >> "$GITHUB_OUTPUT"
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@4a5674cfea158bc8a614b517fa7d17f4a442e73c
         with:
           mode: manual
           config: ${{ steps.repository_targets.outputs.path }}

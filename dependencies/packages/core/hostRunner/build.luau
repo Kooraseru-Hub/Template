@@ -15,6 +15,7 @@ export type HostBuilder = setmetatable<{}, typeof(HostBuilder)>
 const TARGETS = "source/packaging/targets.cjs"
 const LAYOUT = "dependencies/packages/core/hostRunner/layout.cjs"
 
+--- Build validated host targets selected from the canonical target matrix.
 local function buildCanonical(target: string?): ()
 	local args = { "node", TARGETS, "matrix" }
 	const result = Process.run(args)
@@ -27,11 +28,13 @@ local function buildCanonical(target: string?): ()
 		if type(row.id) ~= "string" or type(row.target) ~= "string" then
 			error("Invalid product target identity", 0)
 		end
+
 		if target and target ~= row.target and target ~= row.id then continue end
 		const run = Process.run({ "node", TARGETS, "run", "--target", row.target, "build" }, { stdio = "inherit" })
 		if not run.ok then Process.exit(run.exitcode) end
 		built += 1
 	end
+
 	if target and built ~= 1 then error(`Unknown CI_HOST_TARGET {target}`, 0) end
 end
 
