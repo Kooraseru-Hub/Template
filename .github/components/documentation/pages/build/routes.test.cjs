@@ -1,7 +1,8 @@
 "use strict";
+const {configEntry}=require("../../../quality/setup/config-path.cjs");
 const fs=require("node:fs"),path=require("node:path"),test=require("node:test"),assert=require("node:assert/strict");
 const root=path.resolve(__dirname,"../../../../.."),output=path.join(root,"build/github/pages");
-const config=require(path.join(root,"config/publishing/pages/main.json"));
+const config=require(configEntry(root,"publishing/pages/main.json"));
 const navigation=require(path.resolve(root,config.navigation));
 const read=route=>fs.readFileSync(path.join(output,route,"index.html"),"utf8");
 function pages(items) {

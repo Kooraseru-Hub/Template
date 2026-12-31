@@ -99,11 +99,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
+      - name: Resolve repository targets
+        id: repository_targets
+        run: |
+          set -e
+          target="$(node .github/components/quality/setup/config-path.cjs targets.toml)"
+          printf 'path=%s\n' "$target" >> "$GITHUB_OUTPUT"
       - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
         id: preview-settings
         with:
           mode: build-settings
-          config: config/targets.toml
+          config: ${{ steps.repository_targets.outputs.path }}
         env:
           PR_NUMBER: ${{ needs.resolve.outputs.pr }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -125,7 +131,7 @@ jobs:
         if: steps.preview-settings.outputs.enabled == 'true'
         with:
           mode: native
-          config: config/targets.toml
+          config: ${{ steps.repository_targets.outputs.path }}
           directory: build/preview-candidate
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -279,11 +285,17 @@ jobs:
           client-id: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-pull-requests: write
+      - name: Resolve repository targets
+        id: repository_targets
+        run: |
+          set -e
+          target="$(node .github/components/quality/setup/config-path.cjs targets.toml)"
+          printf 'path=%s\n' "$target" >> "$GITHUB_OUTPUT"
       - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
         if: needs.resolve-closure.outputs.pr != ''
         with:
           mode: retire
-          config: config/targets.toml
+          config: ${{ steps.repository_targets.outputs.path }}
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PREVIEW_APP_SLUG: ${{ steps.app.outputs.app-slug }}
@@ -316,5 +328,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPORT_RESULTS: ${{ toJSON(needs) }}
-          REPORT_CONFIG: config/reports/review.json
-        run: node .github/components/quality/reporting/execution.cjs
+        run: |
+          REPORT_CONFIG="$(node .github/components/quality/setup/config-path.cjs reports/review.json)"
+          export REPORT_CONFIG
+          node .github/components/quality/reporting/execution.cjs
