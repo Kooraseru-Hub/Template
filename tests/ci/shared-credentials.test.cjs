@@ -126,13 +126,20 @@ test("persistent compilation cache credentials stay isolated to trusted default-
  }
  const build=workflow("build");
  assert.match(build,/persistent_cache:[\s\S]*default: false/);
- for(const step of ["persistent-cache-restore","persistent-cache-save"]){
-  const block=build.split("id: "+step+"\n")[1].split("      - name:")[0];
-  assert.match(block,/inputs\.persistent_cache && github\.event_name == 'push' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
-  assert.match(block,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
-  assert.match(block,/RCLONE_CLIENT_SECRET: \$\{\{ secrets\.RCLONE_CLIENT_SECRET \}\}/);
-  assert.match(block,/RCLONE_CLIENT_ID: \$\{\{ vars\.RCLONE_CLIENT_ID \}\}/);
- }
+ // Product-executing build job must never hold RCLONE_* credentials.
+ const compileJob=build.split("\n  build:\n")[1].split("\n  save-persistent-cache:\n")[0];
+ assert.doesNotMatch(compileJob,/RCLONE_(OAUTH|CLIENT_SECRET|CLIENT_ID)/);
+ // Dedicated, product-free save-persistent-cache job holds credentials on default-branch pushes only.
+ const saveJob=build.split("\n  save-persistent-cache:\n")[1].split("\n  test:\n")[0];
+ assert.match(saveJob,/inputs\.persistent_cache && github\.event_name == 'push' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
+ assert.match(saveJob,/--only tools\.ciPackages/);
+ assert.match(saveJob,/apt-get install -y --no-install-recommends rclone/);
+ assert.match(saveJob,/storage\.cjs resolve/);
+ assert.match(saveJob,/buildCompatKey/);
+ assert.match(saveJob,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
+ assert.match(saveJob,/RCLONE_CLIENT_SECRET: \$\{\{ secrets\.RCLONE_CLIENT_SECRET \}\}/);
+ assert.match(saveJob,/RCLONE_CLIENT_ID: \$\{\{ vars\.RCLONE_CLIENT_ID \}\}/);
+ assert.doesNotMatch(saveJob,/native-host\.cjs build|build\.luau|cargo /);
  assert.match(workflow("source"),/persistent_cache: true/);
 });
 
