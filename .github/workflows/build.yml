@@ -557,7 +557,7 @@ jobs:
   test:
     name: test (${{ matrix.host.id }})
     needs: [matrix, build]
-    if: needs.matrix.outputs.tests == 'true'
+    if: ${{ !cancelled() && needs.matrix.result == 'success' && needs.build.result == 'success' && needs.matrix.outputs.tests == 'true' }}
     strategy:
       fail-fast: false
       matrix:
