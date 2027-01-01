@@ -120,51 +120,50 @@ test("source and publish call reusable stages directly without nesting CI",()=>{
  }
 });
 
-test("persistent compilation cache lifecycle isolates restore and save jobs with full parity",()=>{
+test("persistent compilation cache lifecycle checks GitHub first, isolates Drive, uses validated extract and real runner image",()=>{
  for(const name of ["ci","review","validate","preview"]){
   assert.doesNotMatch(workflow(name),/RCLONE_(OAUTH|CLIENT_SECRET|CLIENT_ID)|persistent_cache:\s*true/);
  }
  const build=workflow("build");
  assert.match(build,/persistent_cache:[\s\S]*default: false/);
+ // Never use hashFiles() against runner.temp (GitHub only supports GITHUB_WORKSPACE).
+ assert.doesNotMatch(build,/hashFiles\([^)]*runner\.temp/);
 
- // Isolated restore-persistent-cache job exists, runs restore, and uses compilation runner identity.
+ // 1. cache-preflight runs lookup-only: true on the actual compilation runner with zero secrets.
+ const preflightJob=build.split("\n  cache-preflight:\n")[1].split("\n  restore-persistent-cache:\n")[0];
+ assert.match(preflightJob,/runs-on: \$\{\{ matrix\.host\.mode == 'native' && \(matrix\.host\.runner_variable != '' && vars\[matrix\.host\.runner_variable\] \|\| matrix\.host\.runner\)/);
+ assert.match(preflightJob,/lookup-only: true/);
+ assert.match(preflightJob,/buildCompatKey/);
+ assert.doesNotMatch(preflightJob,/RCLONE_(OAUTH|CLIENT_SECRET|CLIENT_ID)/);
+
+ // 2. restore-persistent-cache checks remote without downloading on GH hit; restores only on GH miss.
  const restoreJob=build.split("\n  restore-persistent-cache:\n")[1].split("\n  build:\n")[0];
- assert.match(restoreJob,/inputs\.persistent_cache && github\.event_name == 'push' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
+ assert.match(restoreJob,/needs: \[matrix, cache-preflight\]/);
  assert.match(restoreJob,/continue-on-error: true/);
- assert.match(restoreJob,/--only tools\.ciPackages/);
- assert.match(restoreJob,/apt-get install -y --no-install-recommends rclone/);
- assert.match(restoreJob,/storage\.cjs resolve/);
+ assert.match(restoreJob,/persistent-cache\.cjs check/);
+ assert.match(restoreJob,/steps\.preflight\.outputs\.gh_available == 'true'/);
  assert.match(restoreJob,/persistent-cache\.cjs restore/);
- assert.match(restoreJob,/CI_HOST_RUNNER: \$\{\{ matrix\.host\.runner \}\}/);
- assert.match(restoreJob,/tar --zstd -cf .*cache\.tar\.zst.*--preserve-permissions/);
+ assert.match(restoreJob,/steps\.preflight\.outputs\.gh_available != 'true'/);
+ assert.match(restoreJob,/archive_created=true/);
+ assert.match(restoreJob,/steps\.pack-restored\.outputs\.archive_created == 'true'/);
  assert.match(restoreJob,/include-hidden-files: true/);
- assert.match(restoreJob,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
- assert.match(restoreJob,/RCLONE_CLIENT_SECRET: \$\{\{ secrets\.RCLONE_CLIENT_SECRET \}\}/);
- assert.match(restoreJob,/RCLONE_CLIENT_ID: \$\{\{ vars\.RCLONE_CLIENT_ID \}\}/);
  assert.doesNotMatch(restoreJob,/native-host\.cjs build|build\.luau|cargo /);
 
- // Product-executing build job never holds RCLONE_* credentials, restores archive to staging, skips staging on prefix hits.
+ // 3. Product-executing build job holds zero RCLONE_* secrets, uses validated extract, and seeds Drive when remote is absent.
  const compileJob=build.split("\n  build:\n")[1].split("\n  save-persistent-cache:\n")[0];
  assert.doesNotMatch(compileJob,/RCLONE_(OAUTH|CLIENT_SECRET|CLIENT_ID)/);
- assert.match(compileJob,/name: persistent-cache-restored-\$\{\{ matrix\.host\.id \}\}/);
- assert.match(compileJob,/path: \$\{\{ runner\.temp \}\}\/persistent-cache-in/);
- assert.match(compileJob,/archive="\$RUNNER_TEMP\/persistent-cache-in\/cache\.tar\.zst"/);
- assert.match(compileJob,/tar --zstd -xf "\$archive" -C \. --preserve-permissions/);
- assert.match(compileJob,/steps\.native-cache\.outputs\.cache-matched-key == '' && steps\.persistent-extract\.outcome != 'success'/);
+ assert.match(compileJob,/persistent-cache\.cjs extract "\$archive" zstd "\$paths"/);
+ assert.doesNotMatch(compileJob,/tar --zstd -xf/);
+ assert.match(compileJob,/steps\.persistent-status\.outputs\.remote_exists != 'true'/);
+ assert.match(compileJob,/steps\.pack-cache-stage\.outputs\.archive_created == 'true'/);
  assert.match(compileJob,/include-hidden-files: true/);
 
- // Dedicated, product-free save-persistent-cache job holds credentials, uses compilation runner identity, extracts from staging.
+ // 4. Dedicated save-persistent-cache job uses preflight compatKey and validated extract.
  const saveJob=build.split("\n  save-persistent-cache:\n")[1].split("\n  test:\n")[0];
- assert.match(saveJob,/inputs\.persistent_cache && github\.event_name == 'push' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
+ assert.match(saveJob,/needs: \[matrix, cache-preflight, build\]/);
  assert.match(saveJob,/continue-on-error: true/);
- assert.match(saveJob,/--only tools\.ciPackages/);
- assert.match(saveJob,/apt-get install -y --no-install-recommends rclone/);
- assert.match(saveJob,/storage\.cjs resolve/);
- assert.match(saveJob,/path: \$\{\{ runner\.temp \}\}\/persistent-cache-in/);
- assert.match(saveJob,/archive="\$RUNNER_TEMP\/persistent-cache-in\/cache\.tar\.zst"/);
- assert.match(saveJob,/tar --zstd -xf "\$archive" -C \. --preserve-permissions/);
- assert.match(saveJob,/CI_HOST_RUNNER: \$\{\{ matrix\.host\.runner \}\}/);
- assert.match(saveJob,/buildCompatKey/);
+ assert.match(saveJob,/persistent-cache\.cjs extract "\$archive" zstd "\$paths"/);
+ assert.doesNotMatch(saveJob,/tar --zstd -xf/);
  assert.match(saveJob,/persistent-cache\.cjs save/);
  assert.match(saveJob,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
  assert.match(saveJob,/RCLONE_CLIENT_SECRET: \$\{\{ secrets\.RCLONE_CLIENT_SECRET \}\}/);
