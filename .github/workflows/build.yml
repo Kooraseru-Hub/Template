@@ -55,9 +55,93 @@ jobs:
             hosts='[{"id":"hostless","runner":"ubuntu-latest","file":"","expected":[]}]'
           fi
           printf 'matrix=%s\nhas-hosts=%s\n' "$hosts" "$has_hosts" >> "$GITHUB_OUTPUT"
+  restore-persistent-cache:
+    name: restore persistent cache (${{ matrix.host.id }})
+    needs: matrix
+    if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.matrix.result == 'success' && needs.matrix.outputs.has-hosts == 'true'
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJSON(needs.matrix.outputs.hosts) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != ''
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != ''
+        with:
+          node-version: '24'
+      - name: load shared CI packages
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != ''
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
+      - name: install rclone
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != ''
+        run: |
+          if ! command -v rclone >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends rclone
+          fi
+      - name: resolve organization storage policy
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != ''
+        run: node dependencies/managed/packages/ci-packages/storage/storage.cjs resolve > "$RUNNER_TEMP/storage-policy.json"
+      - name: restore persistent native compilation cache
+        id: persistent-restore
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != ''
+        continue-on-error: true
+        shell: bash
+        env:
+          RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
+          RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
+          RCLONE_CLIENT_ID: ${{ vars.RCLONE_CLIENT_ID }}
+          STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          STORAGE_POLICY_FILE: ${{ runner.temp }}/storage-policy.json
+          CI_HOST_TARGET: ${{ matrix.host.id }}
+          CI_HOST_RUNNER: ${{ matrix.host.runner }}
+          CI_HOST_ARCH: ${{ matrix.host.architecture }}
+          CI_NATIVE_CACHE_KEY: ${{ matrix.host.cache_key }}
+          CI_NATIVE_CACHE_PATHS: ${{ matrix.host.cache_paths }}
+          CI_RUNNER_ENV: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          compat_key="$(node -e "const pc=require('./dependencies/managed/packages/ci-packages/native/persistent-cache.cjs');console.log(pc.buildCompatKey({runnerEnvironment:process.env.CI_RUNNER_ENV,runnerImage:process.env.CI_HOST_RUNNER.replace(/[^\\w.-]/g,'_'),architecture:process.env.CI_HOST_ARCH,buildProfile:'release',cacheKey:process.env.CI_NATIVE_CACHE_KEY}));")"
+          paths="$(printf '%s' "$CI_NATIVE_CACHE_PATHS" | tr '\n' ',')"
+          node dependencies/managed/packages/ci-packages/native/persistent-cache.cjs restore "$CI_HOST_TARGET" "$compat_key" "$paths"
+      - name: archive restored cache for inter-job transfer
+        id: pack-restored
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && (steps.persistent-restore.outputs.outcome == 'exact' || steps.persistent-restore.outputs.outcome == 'fallback')
+        continue-on-error: true
+        shell: bash
+        env:
+          CI_NATIVE_CACHE_PATHS: ${{ matrix.host.cache_paths }}
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/persistent-cache-out"
+          mkdir -p "$stage"
+          args=()
+          while IFS= read -r p; do
+            [[ -n "$p" && -e "$p" ]] && args+=("$p")
+          done <<< "$CI_NATIVE_CACHE_PATHS"
+          [[ ${#args[@]} -gt 0 ]] || exit 0
+          tar --zstd -cf "$stage/cache.tar.zst" --preserve-permissions "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.pack-restored.outcome == 'success' && hashFiles(format('{0}/persistent-cache-out/cache.tar.zst', runner.temp)) != ''
+        continue-on-error: true
+        with:
+          name: persistent-cache-restored-${{ matrix.host.id }}
+          path: ${{ runner.temp }}/persistent-cache-out/cache.tar.zst
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 1
   build:
     name: compile (${{ matrix.host.id }})
-    needs: matrix
+    needs: [matrix, restore-persistent-cache]
+    if: ${{ !cancelled() && needs.matrix.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -101,6 +185,24 @@ jobs:
           key: native-v2-${{ matrix.host.id }}-${{ matrix.host.cache_key }}-${{ env.NATIVE_RUNNER_IMAGE }}-${{ github.sha }}
           restore-keys: |
             native-v2-${{ matrix.host.id }}-${{ matrix.host.cache_key }}-${{ env.NATIVE_RUNNER_IMAGE }}-
+      - name: Download restored persistent cache archive
+        id: persistent-download
+        if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.native-cache.outputs.cache-hit != 'true' && steps.native-cache.outputs.cache-matched-key == '' && needs.restore-persistent-cache.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: persistent-cache-restored-${{ matrix.host.id }}
+          path: ${{ runner.temp }}/persistent-cache-in
+      - name: Extract restored persistent cache archive
+        id: persistent-extract
+        if: steps.persistent-download.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/persistent-cache-in/cache.tar.zst"
+          [[ -f "$archive" ]] || exit 0
+          tar --zstd -xf "$archive" -C . --preserve-permissions
       - name: Build declared native host
         if: matrix.host.mode == 'native'
         env:
@@ -114,12 +216,31 @@ jobs:
         with:
           path: ${{ matrix.host.cache_paths }}
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
-      - name: Stage native cache for isolated durable persistence
-        if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.native-cache.outputs.cache-hit != 'true'
+      - name: Archive native cache for isolated durable persistence
+        id: pack-cache-stage
+        if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.native-cache.outputs.cache-hit != 'true' && steps.native-cache.outputs.cache-matched-key == '' && steps.persistent-extract.outcome != 'success'
+        continue-on-error: true
+        shell: bash
+        env:
+          CI_NATIVE_CACHE_PATHS: ${{ matrix.host.cache_paths }}
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/persistent-cache-out"
+          mkdir -p "$stage"
+          args=()
+          while IFS= read -r p; do
+            [[ -n "$p" && -e "$p" ]] && args+=("$p")
+          done <<< "$CI_NATIVE_CACHE_PATHS"
+          [[ ${#args[@]} -gt 0 ]] || exit 0
+          tar --zstd -cf "$stage/cache.tar.zst" --preserve-permissions "${args[@]}"
+      - name: Stage native cache archive for isolated durable persistence
+        if: steps.pack-cache-stage.outcome == 'success' && hashFiles(format('{0}/persistent-cache-out/cache.tar.zst', runner.temp)) != ''
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: persistent-cache-stage-${{ matrix.host.id }}
-          path: ${{ matrix.host.cache_paths }}
+          path: ${{ runner.temp }}/persistent-cache-out/cache.tar.zst
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 1
       - name: Upload native compilation diagnostics
@@ -139,6 +260,7 @@ jobs:
     name: persist native cache (${{ matrix.host.id }})
     needs: [matrix, build]
     if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.matrix.result == 'success' && needs.build.result == 'success' && needs.matrix.outputs.has-hosts == 'true'
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -175,9 +297,20 @@ jobs:
         id: staged-cache
         with:
           name: persistent-cache-stage-${{ matrix.host.id }}
-          path: .
-      - name: save persistent native compilation cache
+          path: ${{ runner.temp }}/persistent-cache-in
+      - name: extract staged cache archive
+        id: extract-staged
         if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.staged-cache.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/persistent-cache-in/cache.tar.zst"
+          [[ -f "$archive" ]] || exit 0
+          tar --zstd -xf "$archive" -C . --preserve-permissions
+      - name: save persistent native compilation cache
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.extract-staged.outcome == 'success'
+        continue-on-error: true
         shell: bash
         env:
           RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
@@ -186,15 +319,15 @@ jobs:
           STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           STORAGE_POLICY_FILE: ${{ runner.temp }}/storage-policy.json
           CI_HOST_TARGET: ${{ matrix.host.id }}
+          CI_HOST_RUNNER: ${{ matrix.host.runner }}
           CI_HOST_ARCH: ${{ matrix.host.architecture }}
           CI_NATIVE_CACHE_KEY: ${{ matrix.host.cache_key }}
           CI_NATIVE_CACHE_PATHS: ${{ matrix.host.cache_paths }}
           CI_RUNNER_ENV: ${{ runner.environment }}
-          CI_RUNNER_IMAGE: ${{ env.ImageVersion || env.ImageOS || 'ubuntu-latest' }}
           CI_PERSISTENT_CACHE_SKIP_ON_HIT: 'true'
         run: |
           set -euo pipefail
-          compat_key="$(node -e "const pc=require('./dependencies/managed/packages/ci-packages/native/persistent-cache.cjs');console.log(pc.buildCompatKey({runnerEnvironment:process.env.CI_RUNNER_ENV,runnerImage:process.env.CI_RUNNER_IMAGE.replace(/[^\\w.-]/g,'_'),architecture:process.env.CI_HOST_ARCH,buildProfile:'release',cacheKey:process.env.CI_NATIVE_CACHE_KEY}));")"
+          compat_key="$(node -e "const pc=require('./dependencies/managed/packages/ci-packages/native/persistent-cache.cjs');console.log(pc.buildCompatKey({runnerEnvironment:process.env.CI_RUNNER_ENV,runnerImage:process.env.CI_HOST_RUNNER.replace(/[^\\w.-]/g,'_'),architecture:process.env.CI_HOST_ARCH,buildProfile:'release',cacheKey:process.env.CI_NATIVE_CACHE_KEY}));")"
           paths="$(printf '%s' "$CI_NATIVE_CACHE_PATHS" | tr '\n' ',')"
           node dependencies/managed/packages/ci-packages/native/persistent-cache.cjs save "$CI_HOST_TARGET" "$compat_key" "$paths"
   test:

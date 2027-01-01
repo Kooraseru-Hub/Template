@@ -120,22 +120,52 @@ test("source and publish call reusable stages directly without nesting CI",()=>{
  }
 });
 
-test("persistent compilation cache credentials stay isolated to trusted default-branch source builds",()=>{
+test("persistent compilation cache lifecycle isolates restore and save jobs with full parity",()=>{
  for(const name of ["ci","review","validate","preview"]){
   assert.doesNotMatch(workflow(name),/RCLONE_(OAUTH|CLIENT_SECRET|CLIENT_ID)|persistent_cache:\s*true/);
  }
  const build=workflow("build");
  assert.match(build,/persistent_cache:[\s\S]*default: false/);
- // Product-executing build job must never hold RCLONE_* credentials.
+
+ // Isolated restore-persistent-cache job exists, runs restore, and uses compilation runner identity.
+ const restoreJob=build.split("\n  restore-persistent-cache:\n")[1].split("\n  build:\n")[0];
+ assert.match(restoreJob,/inputs\.persistent_cache && github\.event_name == 'push' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
+ assert.match(restoreJob,/continue-on-error: true/);
+ assert.match(restoreJob,/--only tools\.ciPackages/);
+ assert.match(restoreJob,/apt-get install -y --no-install-recommends rclone/);
+ assert.match(restoreJob,/storage\.cjs resolve/);
+ assert.match(restoreJob,/persistent-cache\.cjs restore/);
+ assert.match(restoreJob,/CI_HOST_RUNNER: \$\{\{ matrix\.host\.runner \}\}/);
+ assert.match(restoreJob,/tar --zstd -cf .*cache\.tar\.zst.*--preserve-permissions/);
+ assert.match(restoreJob,/include-hidden-files: true/);
+ assert.match(restoreJob,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
+ assert.match(restoreJob,/RCLONE_CLIENT_SECRET: \$\{\{ secrets\.RCLONE_CLIENT_SECRET \}\}/);
+ assert.match(restoreJob,/RCLONE_CLIENT_ID: \$\{\{ vars\.RCLONE_CLIENT_ID \}\}/);
+ assert.doesNotMatch(restoreJob,/native-host\.cjs build|build\.luau|cargo /);
+
+ // Product-executing build job never holds RCLONE_* credentials, restores archive to staging, skips staging on prefix hits.
  const compileJob=build.split("\n  build:\n")[1].split("\n  save-persistent-cache:\n")[0];
  assert.doesNotMatch(compileJob,/RCLONE_(OAUTH|CLIENT_SECRET|CLIENT_ID)/);
- // Dedicated, product-free save-persistent-cache job holds credentials on default-branch pushes only.
+ assert.match(compileJob,/name: persistent-cache-restored-\$\{\{ matrix\.host\.id \}\}/);
+ assert.match(compileJob,/path: \$\{\{ runner\.temp \}\}\/persistent-cache-in/);
+ assert.match(compileJob,/archive="\$RUNNER_TEMP\/persistent-cache-in\/cache\.tar\.zst"/);
+ assert.match(compileJob,/tar --zstd -xf "\$archive" -C \. --preserve-permissions/);
+ assert.match(compileJob,/steps\.native-cache\.outputs\.cache-matched-key == '' && steps\.persistent-extract\.outcome != 'success'/);
+ assert.match(compileJob,/include-hidden-files: true/);
+
+ // Dedicated, product-free save-persistent-cache job holds credentials, uses compilation runner identity, extracts from staging.
  const saveJob=build.split("\n  save-persistent-cache:\n")[1].split("\n  test:\n")[0];
  assert.match(saveJob,/inputs\.persistent_cache && github\.event_name == 'push' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
+ assert.match(saveJob,/continue-on-error: true/);
  assert.match(saveJob,/--only tools\.ciPackages/);
  assert.match(saveJob,/apt-get install -y --no-install-recommends rclone/);
  assert.match(saveJob,/storage\.cjs resolve/);
+ assert.match(saveJob,/path: \$\{\{ runner\.temp \}\}\/persistent-cache-in/);
+ assert.match(saveJob,/archive="\$RUNNER_TEMP\/persistent-cache-in\/cache\.tar\.zst"/);
+ assert.match(saveJob,/tar --zstd -xf "\$archive" -C \. --preserve-permissions/);
+ assert.match(saveJob,/CI_HOST_RUNNER: \$\{\{ matrix\.host\.runner \}\}/);
  assert.match(saveJob,/buildCompatKey/);
+ assert.match(saveJob,/persistent-cache\.cjs save/);
  assert.match(saveJob,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
  assert.match(saveJob,/RCLONE_CLIENT_SECRET: \$\{\{ secrets\.RCLONE_CLIENT_SECRET \}\}/);
  assert.match(saveJob,/RCLONE_CLIENT_ID: \$\{\{ vars\.RCLONE_CLIENT_ID \}\}/);
