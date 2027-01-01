@@ -205,7 +205,7 @@
       "provider": "git-source",
       "options": {
         "repository": "Kooraseru-Hub/CI-Packages",
-        "commit": "4a5674cfea158bc8a614b517fa7d17f4a442e73c",
+        "commit": "50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4",
         "sourcePath": "packages",
         "packagePath": "packages/ci-packages"
       }
@@ -223,7 +223,7 @@
       "provider": "git-source",
       "options": {
         "repository": "Kooraseru-Hub/CI-Packages",
-        "commit": "8d03949fc4ef36a59de28833a9c557a07c2285aa",
+        "commit": "50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4",
         "sourcePath": "packages/native",
         "packagePath": "packages/native-ci"
       }

@@ -354,10 +354,10 @@
     },
     "tools.ciPackages": {
       "provider": "git-source",
-      "fingerprint": "e5a5a4763f90263651831977d40bbe9039d676a6c364e53867d73ecbdb8594b5",
+      "fingerprint": "623b1873c9decb0681c7670b53ce7e72f1edb745027f757bf6fa07888d67db30",
       "resolution": {
         "repository": "Kooraseru-Hub/CI-Packages",
-        "commit": "4a5674cfea158bc8a614b517fa7d17f4a442e73c",
+        "commit": "50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4",
         "sourcePath": "packages"
       }
     },
@@ -372,10 +372,10 @@
     },
     "tools.nativeCi": {
       "provider": "git-source",
-      "fingerprint": "e64d82458e2bda7ab75f0e51b23165944bfb923f363782f59824fbdcd6cb8192",
+      "fingerprint": "709c50666abe33b8632775e551206c4e1dde31857b16767cdcf91f6937717c9a",
       "resolution": {
         "repository": "Kooraseru-Hub/CI-Packages",
-        "commit": "8d03949fc4ef36a59de28833a9c557a07c2285aa",
+        "commit": "50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4",
         "sourcePath": "packages/native"
       }
     }

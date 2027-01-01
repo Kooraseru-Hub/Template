@@ -120,6 +120,63 @@ test("source and publish call reusable stages directly without nesting CI",()=>{
  }
 });
 
+test("persistent compilation cache lifecycle checks GitHub first, isolates Drive, uses validated extract and real runner image",()=>{
+ for(const name of ["ci","review","validate","preview"]){
+  assert.doesNotMatch(workflow(name),/RCLONE_(OAUTH|CLIENT_SECRET|CLIENT_ID)|persistent_cache:\s*true/);
+ }
+ const build=workflow("build");
+ assert.match(build,/persistent_cache:[\s\S]*default: false/);
+ // Never use hashFiles() against runner.temp (GitHub only supports GITHUB_WORKSPACE).
+ assert.doesNotMatch(build,/hashFiles\([^)]*runner\.temp/);
+
+ // 1. cache-preflight runs lookup-only: true on the actual compilation runner with zero secrets.
+ const preflightJob=build.split("\n  cache-preflight:\n")[1].split("\n  restore-persistent-cache:\n")[0];
+ assert.match(preflightJob,/runs-on: \$\{\{ matrix\.host\.mode == 'native' && \(matrix\.host\.runner_variable != '' && vars\[matrix\.host\.runner_variable\] \|\| matrix\.host\.runner\)/);
+ assert.match(preflightJob,/lookup-only: true/);
+ assert.match(preflightJob,/buildCompatKey/);
+ assert.doesNotMatch(preflightJob,/RCLONE_(OAUTH|CLIENT_SECRET|CLIENT_ID)/);
+
+ // 2. restore-persistent-cache checks remote without downloading on GH hit; restores only on GH miss.
+ const restoreJob=build.split("\n  restore-persistent-cache:\n")[1].split("\n  build:\n")[0];
+ assert.match(restoreJob,/needs: \[matrix, cache-preflight\]/);
+ assert.match(restoreJob,/continue-on-error: true/);
+ assert.match(restoreJob,/persistent-cache\.cjs check/);
+ assert.match(restoreJob,/steps\.preflight\.outputs\.gh_available == 'true'/);
+ assert.match(restoreJob,/persistent-cache\.cjs restore/);
+ assert.match(restoreJob,/steps\.preflight\.outputs\.gh_available != 'true'/);
+ assert.match(restoreJob,/archive_created=true/);
+ assert.match(restoreJob,/steps\.pack-restored\.outputs\.archive_created == 'true'/);
+ assert.match(restoreJob,/include-hidden-files: true/);
+ assert.doesNotMatch(restoreJob,/native-host\.cjs build|build\.luau|cargo /);
+
+ // 3. Product-executing build job holds zero RCLONE_* secrets, verifies actual compilation runner identity, uses validated extract, and seeds Drive when remote is absent.
+ const compileJob=build.split("\n  build:\n")[1].split("\n  save-persistent-cache:\n")[0];
+ assert.doesNotMatch(compileJob,/RCLONE_(OAUTH|CLIENT_SECRET|CLIENT_ID)/);
+ assert.match(compileJob,/actual-runner/);
+ assert.match(compileJob,/steps\.actual-runner\.outputs\.preflight_match == 'true'/);
+ assert.match(compileJob,/build-cache-meta-/);
+ assert.match(compileJob,/--hard-dereference/);
+ assert.match(compileJob,/persistent-cache\.cjs extract "\$archive" zstd "\$paths"/);
+ assert.doesNotMatch(compileJob,/tar --zstd -xf/);
+ assert.match(compileJob,/steps\.persistent-status\.outputs\.remote_exists != 'true'/);
+ assert.match(compileJob,/steps\.pack-cache-stage\.outputs\.archive_created == 'true'/);
+ assert.match(compileJob,/include-hidden-files: true/);
+
+ // 4. Dedicated save-persistent-cache job uses actual compilation runner compatKey and validated extract.
+ const saveJob=build.split("\n  save-persistent-cache:\n")[1].split("\n  test:\n")[0];
+ assert.match(saveJob,/needs: \[matrix, build\]/);
+ assert.match(saveJob,/build-cache-meta-/);
+ assert.match(saveJob,/continue-on-error: true/);
+ assert.match(saveJob,/persistent-cache\.cjs extract "\$archive" zstd "\$paths"/);
+ assert.doesNotMatch(saveJob,/tar --zstd -xf/);
+ assert.match(saveJob,/persistent-cache\.cjs save/);
+ assert.match(saveJob,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
+ assert.match(saveJob,/RCLONE_CLIENT_SECRET: \$\{\{ secrets\.RCLONE_CLIENT_SECRET \}\}/);
+ assert.match(saveJob,/RCLONE_CLIENT_ID: \$\{\{ vars\.RCLONE_CLIENT_ID \}\}/);
+ assert.doesNotMatch(saveJob,/native-host\.cjs build|build\.luau|cargo /);
+ assert.match(workflow("source"),/persistent_cache: true/);
+});
+
 require("../../.github/components/quality/code-review/app-installation.test.cjs");
 
 test("persistent storage is an explicit accepted-branch operation, not a prerequisite for ordinary CI",()=>{
@@ -130,7 +187,8 @@ test("persistent storage is an explicit accepted-branch operation, not a prerequ
  assert.match(storage,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
  assert.match(storage,/name: persistent-storage-receipt/);
  assert.doesNotMatch(storage,/rclone (?:sync|purge|delete)|GITHUB_STEP_SUMMARY/);
- for(const name of ["ci","build","validate","review","source","preview"])assert.doesNotMatch(workflow(name),/RCLONE_OAUTH|RCLONE_CLIENT_SECRET/);
+ for(const name of ["ci","validate","review","preview"])assert.doesNotMatch(workflow(name),/RCLONE_OAUTH|RCLONE_CLIENT_SECRET/);
+ assert.match(workflow("source"),/persistent_cache: true[\s\S]*RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}[\s\S]*RCLONE_CLIENT_SECRET: \$\{\{ secrets\.RCLONE_CLIENT_SECRET \}\}/);
 });
 
 
