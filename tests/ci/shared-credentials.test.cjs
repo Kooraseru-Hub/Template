@@ -120,6 +120,22 @@ test("source and publish call reusable stages directly without nesting CI",()=>{
  }
 });
 
+test("persistent compilation cache credentials stay isolated to trusted default-branch source builds",()=>{
+ for(const name of ["ci","review","validate","preview"]){
+  assert.doesNotMatch(workflow(name),/RCLONE_(OAUTH|CLIENT_SECRET|CLIENT_ID)|persistent_cache:\s*true/);
+ }
+ const build=workflow("build");
+ assert.match(build,/persistent_cache:[\s\S]*default: false/);
+ for(const step of ["persistent-cache-restore","persistent-cache-save"]){
+  const block=build.split("id: "+step+"\n")[1].split("      - name:")[0];
+  assert.match(block,/inputs\.persistent_cache && github\.event_name == 'push' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
+  assert.match(block,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
+  assert.match(block,/RCLONE_CLIENT_SECRET: \$\{\{ secrets\.RCLONE_CLIENT_SECRET \}\}/);
+  assert.match(block,/RCLONE_CLIENT_ID: \$\{\{ vars\.RCLONE_CLIENT_ID \}\}/);
+ }
+ assert.match(workflow("source"),/persistent_cache: true/);
+});
+
 require("../../.github/components/quality/code-review/app-installation.test.cjs");
 
 test("persistent storage is an explicit accepted-branch operation, not a prerequisite for ordinary CI",()=>{
@@ -130,7 +146,8 @@ test("persistent storage is an explicit accepted-branch operation, not a prerequ
  assert.match(storage,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
  assert.match(storage,/name: persistent-storage-receipt/);
  assert.doesNotMatch(storage,/rclone (?:sync|purge|delete)|GITHUB_STEP_SUMMARY/);
- for(const name of ["ci","build","validate","review","source","preview"])assert.doesNotMatch(workflow(name),/RCLONE_OAUTH|RCLONE_CLIENT_SECRET/);
+ for(const name of ["ci","validate","review","preview"])assert.doesNotMatch(workflow(name),/RCLONE_OAUTH|RCLONE_CLIENT_SECRET/);
+ assert.match(workflow("source"),/persistent_cache: true[\s\S]*RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}[\s\S]*RCLONE_CLIENT_SECRET: \$\{\{ secrets\.RCLONE_CLIENT_SECRET \}\}/);
 });
 
 

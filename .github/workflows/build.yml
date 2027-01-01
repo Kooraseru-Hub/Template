@@ -1,6 +1,18 @@
 name: Build
 on:
   workflow_call:
+    inputs:
+      persistent_cache:
+        description: Enable optional durable persistent compilation cache on trusted default-branch pushes
+        type: boolean
+        default: false
+    secrets:
+      RCLONE_OAUTH:
+        description: Existing organization rclone OAuth token JSON for optional durable compilation cache
+        required: false
+      RCLONE_CLIENT_SECRET:
+        description: Existing organization rclone client secret for optional durable compilation cache
+        required: false
     outputs:
       verified:
         description: Every required leaf job completed successfully
@@ -89,6 +101,22 @@ jobs:
           key: native-v2-${{ matrix.host.id }}-${{ matrix.host.cache_key }}-${{ env.NATIVE_RUNNER_IMAGE }}-${{ github.sha }}
           restore-keys: |
             native-v2-${{ matrix.host.id }}-${{ matrix.host.cache_key }}-${{ env.NATIVE_RUNNER_IMAGE }}-
+      - name: Restore persistent native compilation cache
+        id: persistent-cache-restore
+        if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.native-cache.outputs.cache-hit != 'true' && steps.native-cache.outputs.cache-matched-key == ''
+        shell: bash
+        env:
+          RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
+          RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
+          RCLONE_CLIENT_ID: ${{ vars.RCLONE_CLIENT_ID }}
+          STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          CI_HOST_TARGET: ${{ matrix.host.id }}
+          CI_NATIVE_CACHE_KEY: ${{ matrix.host.cache_key }}
+          CI_NATIVE_CACHE_PATHS: ${{ matrix.host.cache_paths }}
+        run: |
+          set -euo pipefail
+          paths="$(printf '%s' "$CI_NATIVE_CACHE_PATHS" | tr '\n' ',')"
+          node dependencies/managed/packages/ci-packages/native/persistent-cache.cjs restore "$CI_HOST_TARGET" "$CI_NATIVE_CACHE_KEY" "$paths"
       - name: Build declared native host
         if: matrix.host.mode == 'native'
         env:
@@ -102,6 +130,23 @@ jobs:
         with:
           path: ${{ matrix.host.cache_paths }}
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
+      - name: Save persistent native compilation cache
+        id: persistent-cache-save
+        if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.host.mode == 'native' && matrix.host.cache_paths != ''
+        shell: bash
+        env:
+          RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
+          RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
+          RCLONE_CLIENT_ID: ${{ vars.RCLONE_CLIENT_ID }}
+          STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          CI_HOST_TARGET: ${{ matrix.host.id }}
+          CI_NATIVE_CACHE_KEY: ${{ matrix.host.cache_key }}
+          CI_NATIVE_CACHE_PATHS: ${{ matrix.host.cache_paths }}
+          CI_PERSISTENT_CACHE_CONTENT_SHA256: ${{ steps.persistent-cache-restore.outputs.content_sha256 }}
+        run: |
+          set -euo pipefail
+          paths="$(printf '%s' "$CI_NATIVE_CACHE_PATHS" | tr '\n' ',')"
+          node dependencies/managed/packages/ci-packages/native/persistent-cache.cjs save "$CI_HOST_TARGET" "$CI_NATIVE_CACHE_KEY" "$paths"
       - name: Upload native compilation diagnostics
         if: ${{ !cancelled() && matrix.host.mode == 'native' && matrix.host.diagnostics != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
