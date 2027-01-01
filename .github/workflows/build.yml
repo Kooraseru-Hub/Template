@@ -194,7 +194,7 @@ jobs:
           STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           STORAGE_POLICY_FILE: ${{ runner.temp }}/storage-policy.json
           CI_HOST_TARGET: ${{ matrix.host.id }}
-          CI_COMPAT_KEY: ${{ steps.preflight.outputs.compat_key }}
+          CI_COMPAT_KEY: ${{ steps.build-meta.outputs.compat_key }}
           CI_NATIVE_CACHE_PATHS: ${{ matrix.host.cache_paths }}
         run: |
           set -euo pipefail
@@ -212,7 +212,7 @@ jobs:
           STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           STORAGE_POLICY_FILE: ${{ runner.temp }}/storage-policy.json
           CI_HOST_TARGET: ${{ matrix.host.id }}
-          CI_COMPAT_KEY: ${{ steps.preflight.outputs.compat_key }}
+          CI_COMPAT_KEY: ${{ steps.build-meta.outputs.compat_key }}
           CI_NATIVE_CACHE_PATHS: ${{ matrix.host.cache_paths }}
         run: |
           set -euo pipefail
@@ -257,7 +257,10 @@ jobs:
             echo "archive_created=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          tar --zstd -cf "$stage/cache.tar.zst" --preserve-permissions "${args[@]}"
+          t0=$(date +%s%3N)
+          tar --zstd --hard-dereference -cf "$stage/cache.tar.zst" --preserve-permissions "${args[@]}"
+          t1=$(date +%s%3N)
+          echo "pack_restored_ms=$((t1-t0)) archive_bytes=$(stat -c%s "$stage/cache.tar.zst")"
           echo "archive_created=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.pack-restored.outputs.archive_created == 'true'
@@ -306,6 +309,50 @@ jobs:
         env:
           CI_HOST_TARGET: ${{ matrix.host.id }}
         run: node .github/components/quality/workflows/native-host.cjs prepare
+      - name: Download cache preflight metadata
+        id: preflight-dl
+        if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.host.mode == 'native' && matrix.host.cache_paths != ''
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: cache-preflight-${{ matrix.host.id }}
+          path: ${{ runner.temp }}/preflight
+      - name: Verify compilation runner compatibility identity
+        id: actual-runner
+        if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.host.mode == 'native' && matrix.host.cache_paths != ''
+        continue-on-error: true
+        env:
+          CI_RUNNER_ENV: ${{ runner.environment }}
+          CI_RUNNER_IMAGE: ${{ env.NATIVE_RUNNER_IMAGE }}
+          CI_HOST_ARCH: ${{ matrix.host.architecture }}
+          CI_NATIVE_CACHE_KEY: ${{ matrix.host.cache_key }}
+        run: |
+          set -euo pipefail
+          node -e "
+            const fs=require('node:fs'),path=require('node:path');
+            const pc=require('./dependencies/managed/packages/ci-packages/native/persistent-cache.cjs');
+            const runnerEnvironment=process.env.CI_RUNNER_ENV;
+            const runnerImage=process.env.CI_RUNNER_IMAGE;
+            const architecture=process.env.CI_HOST_ARCH;
+            const buildProfile='release';
+            const cacheKey=process.env.CI_NATIVE_CACHE_KEY;
+            const actualCompatKey=pc.buildCompatKey({runnerEnvironment,runnerImage,architecture,buildProfile,cacheKey});
+            let preflightCompatKey='';
+            const pfPath=path.join(process.env.RUNNER_TEMP,'preflight','cache-preflight.json');
+            if(fs.existsSync(pfPath)){preflightCompatKey=JSON.parse(fs.readFileSync(pfPath,'utf8')).compatKey||'';}
+            const match=Boolean(preflightCompatKey)&&preflightCompatKey===actualCompatKey;
+            fs.mkdirSync(path.join(process.env.RUNNER_TEMP,'build-cache-meta'),{recursive:true});
+            fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'build-cache-meta','meta.json'),JSON.stringify({runnerEnvironment,runnerImage,architecture,buildProfile,cacheKey,compatKey:actualCompatKey,preflightCompatKey,preflightMatch:match},null,2)+'\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT,'compat_key='+actualCompatKey+'\npreflight_match='+match+'\n');
+          "
+      - name: Upload compilation runner cache metadata
+        if: steps.actual-runner.outputs.compat_key != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: build-cache-meta-${{ matrix.host.id }}
+          path: ${{ runner.temp }}/build-cache-meta/meta.json
+          retention-days: 1
       - name: Restore native compilation cache
         if: matrix.host.mode == 'native' && matrix.host.cache_paths != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -336,7 +383,7 @@ jobs:
           "
       - name: Download restored persistent cache archive
         id: persistent-download
-        if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.native-cache.outputs.cache-hit != 'true' && steps.native-cache.outputs.cache-matched-key == '' && needs.restore-persistent-cache.result == 'success'
+        if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.native-cache.outputs.cache-hit != 'true' && steps.native-cache.outputs.cache-matched-key == '' && steps.actual-runner.outputs.preflight_match == 'true' && needs.restore-persistent-cache.result == 'success'
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -353,8 +400,11 @@ jobs:
           set -euo pipefail
           archive="$RUNNER_TEMP/persistent-cache-in/cache.tar.zst"
           [[ -f "$archive" ]] || exit 0
+          t0=$(date +%s%3N)
           paths="$(printf '%s' "$CI_NATIVE_CACHE_PATHS" | tr '\n' ',')"
           node dependencies/managed/packages/ci-packages/native/persistent-cache.cjs extract "$archive" zstd "$paths"
+          t1=$(date +%s%3N)
+          echo "persistent_extract_ms=$((t1-t0)) archive_bytes=$(stat -c%s "$archive")"
       - name: Build declared native host
         if: matrix.host.mode == 'native'
         env:
@@ -370,7 +420,7 @@ jobs:
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
       - name: Archive native cache for isolated durable persistence
         id: pack-cache-stage
-        if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.persistent-status.outputs.remote_exists != 'true'
+        if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.host.mode == 'native' && matrix.host.cache_paths != '' && (steps.persistent-status.outputs.remote_exists != 'true' || steps.actual-runner.outputs.preflight_match != 'true')
         continue-on-error: true
         shell: bash
         env:
@@ -387,7 +437,10 @@ jobs:
             echo "archive_created=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          tar --zstd -cf "$stage/cache.tar.zst" --preserve-permissions "${args[@]}"
+          t0=$(date +%s%3N)
+          tar --zstd --hard-dereference -cf "$stage/cache.tar.zst" --preserve-permissions "${args[@]}"
+          t1=$(date +%s%3N)
+          echo "pack_cache_stage_ms=$((t1-t0)) archive_bytes=$(stat -c%s "$stage/cache.tar.zst")"
           echo "archive_created=true" >> "$GITHUB_OUTPUT"
       - name: Stage native cache archive for isolated durable persistence
         if: steps.pack-cache-stage.outputs.archive_created == 'true'
@@ -414,7 +467,7 @@ jobs:
           if-no-files-found: error
   save-persistent-cache:
     name: persist native cache (${{ matrix.host.id }})
-    needs: [matrix, cache-preflight, build]
+    needs: [matrix, build]
     if: inputs.persistent_cache && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.matrix.result == 'success' && needs.build.result == 'success' && needs.matrix.outputs.has-hosts == 'true'
     continue-on-error: true
     strategy:
@@ -438,34 +491,34 @@ jobs:
         if: matrix.host.mode == 'native' && matrix.host.cache_paths != ''
         run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        id: preflight-dl
+        id: build-meta-dl
         if: matrix.host.mode == 'native' && matrix.host.cache_paths != ''
         continue-on-error: true
         with:
-          name: cache-preflight-${{ matrix.host.id }}
-          path: ${{ runner.temp }}/preflight
-      - name: read preflight metadata
-        id: preflight
-        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.preflight-dl.outcome == 'success'
+          name: build-cache-meta-${{ matrix.host.id }}
+          path: ${{ runner.temp }}/build-cache-meta
+      - name: read compilation runner metadata
+        id: build-meta
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.build-meta-dl.outcome == 'success'
         run: |
           set -euo pipefail
           node -e "
             const fs=require('node:fs');
-            const m=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/preflight/cache-preflight.json','utf8'));
+            const m=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/build-cache-meta/meta.json','utf8'));
             fs.appendFileSync(process.env.GITHUB_OUTPUT,'compat_key='+m.compatKey+'\n');
           "
       - name: install rclone
-        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.preflight.outputs.compat_key != ''
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.build-meta.outputs.compat_key != ''
         run: |
           if ! command -v rclone >/dev/null; then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends rclone
           fi
       - name: resolve organization storage policy
-        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.preflight.outputs.compat_key != ''
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.build-meta.outputs.compat_key != ''
         run: node dependencies/managed/packages/ci-packages/storage/storage.cjs resolve > "$RUNNER_TEMP/storage-policy.json"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.preflight.outputs.compat_key != ''
+        if: matrix.host.mode == 'native' && matrix.host.cache_paths != '' && steps.build-meta.outputs.compat_key != ''
         continue-on-error: true
         id: staged-cache
         with:
@@ -495,7 +548,7 @@ jobs:
           STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           STORAGE_POLICY_FILE: ${{ runner.temp }}/storage-policy.json
           CI_HOST_TARGET: ${{ matrix.host.id }}
-          CI_COMPAT_KEY: ${{ steps.preflight.outputs.compat_key }}
+          CI_COMPAT_KEY: ${{ steps.build-meta.outputs.compat_key }}
           CI_NATIVE_CACHE_PATHS: ${{ matrix.host.cache_paths }}
         run: |
           set -euo pipefail
@@ -614,7 +667,7 @@ jobs:
           set -e
           target="$(node .github/components/quality/setup/config-path.cjs targets.toml)"
           printf 'path=%s\n' "$target" >> "$GITHUB_OUTPUT"
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@4a5674cfea158bc8a614b517fa7d17f4a442e73c
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4
         id: preview
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         with:
@@ -630,7 +683,7 @@ jobs:
         run: |
           node .github/components/documentation/pages/build/run.cjs
           mv build/github/pages build/github/preview
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@4a5674cfea158bc8a614b517fa7d17f4a442e73c
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4
         if: steps.preview.outputs.enabled == 'true'
         with:
           config: ${{ steps.repository_targets.outputs.path }}
@@ -671,10 +724,10 @@ jobs:
           name: packages
           path: build/github/packages
           if-no-files-found: error
-      - uses: Kooraseru-Hub/CI-Packages/packages/releases/verify@4a5674cfea158bc8a614b517fa7d17f4a442e73c
+      - uses: Kooraseru-Hub/CI-Packages/packages/releases/verify@50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4
         with:
           index: build/github/releases/index.json
-      - uses: Kooraseru-Hub/CI-Packages/packages/releases/publish@4a5674cfea158bc8a614b517fa7d17f4a442e73c
+      - uses: Kooraseru-Hub/CI-Packages/packages/releases/publish@50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4
         with:
           index: build/github/releases/index.json
           repository: ${{ github.repository }}
@@ -699,7 +752,7 @@ jobs:
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - run: dependencies/managed/bin/lute/lute run .github/components/governance/branches/build/run.luau
-      - uses: Kooraseru-Hub/CI-Packages/packages/repository/branches@4a5674cfea158bc8a614b517fa7d17f4a442e73c
+      - uses: Kooraseru-Hub/CI-Packages/packages/repository/branches@50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4
         with:
           directory: build/github/branches
           repository: ${{ github.repository }}

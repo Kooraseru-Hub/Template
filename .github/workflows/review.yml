@@ -105,7 +105,7 @@ jobs:
           set -e
           target="$(node .github/components/quality/setup/config-path.cjs targets.toml)"
           printf 'path=%s\n' "$target" >> "$GITHUB_OUTPUT"
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@4a5674cfea158bc8a614b517fa7d17f4a442e73c
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4
         id: preview-settings
         with:
           mode: build-settings
@@ -127,7 +127,7 @@ jobs:
           client-id: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-pull-requests: write
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@4a5674cfea158bc8a614b517fa7d17f4a442e73c
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4
         if: steps.preview-settings.outputs.enabled == 'true'
         with:
           mode: native
@@ -291,7 +291,7 @@ jobs:
           set -e
           target="$(node .github/components/quality/setup/config-path.cjs targets.toml)"
           printf 'path=%s\n' "$target" >> "$GITHUB_OUTPUT"
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@4a5674cfea158bc8a614b517fa7d17f4a442e73c
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@50877c7fb9a7ad58a2a423a86aea9d7d7c970dd4
         if: needs.resolve-closure.outputs.pr != ''
         with:
           mode: retire

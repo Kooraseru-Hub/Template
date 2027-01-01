@@ -149,18 +149,23 @@ test("persistent compilation cache lifecycle checks GitHub first, isolates Drive
  assert.match(restoreJob,/include-hidden-files: true/);
  assert.doesNotMatch(restoreJob,/native-host\.cjs build|build\.luau|cargo /);
 
- // 3. Product-executing build job holds zero RCLONE_* secrets, uses validated extract, and seeds Drive when remote is absent.
+ // 3. Product-executing build job holds zero RCLONE_* secrets, verifies actual compilation runner identity, uses validated extract, and seeds Drive when remote is absent.
  const compileJob=build.split("\n  build:\n")[1].split("\n  save-persistent-cache:\n")[0];
  assert.doesNotMatch(compileJob,/RCLONE_(OAUTH|CLIENT_SECRET|CLIENT_ID)/);
+ assert.match(compileJob,/actual-runner/);
+ assert.match(compileJob,/steps\.actual-runner\.outputs\.preflight_match == 'true'/);
+ assert.match(compileJob,/build-cache-meta-/);
+ assert.match(compileJob,/--hard-dereference/);
  assert.match(compileJob,/persistent-cache\.cjs extract "\$archive" zstd "\$paths"/);
  assert.doesNotMatch(compileJob,/tar --zstd -xf/);
  assert.match(compileJob,/steps\.persistent-status\.outputs\.remote_exists != 'true'/);
  assert.match(compileJob,/steps\.pack-cache-stage\.outputs\.archive_created == 'true'/);
  assert.match(compileJob,/include-hidden-files: true/);
 
- // 4. Dedicated save-persistent-cache job uses preflight compatKey and validated extract.
+ // 4. Dedicated save-persistent-cache job uses actual compilation runner compatKey and validated extract.
  const saveJob=build.split("\n  save-persistent-cache:\n")[1].split("\n  test:\n")[0];
- assert.match(saveJob,/needs: \[matrix, cache-preflight, build\]/);
+ assert.match(saveJob,/needs: \[matrix, build\]/);
+ assert.match(saveJob,/build-cache-meta-/);
  assert.match(saveJob,/continue-on-error: true/);
  assert.match(saveJob,/persistent-cache\.cjs extract "\$archive" zstd "\$paths"/);
  assert.doesNotMatch(saveJob,/tar --zstd -xf/);
